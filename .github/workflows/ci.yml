@@ -88,6 +88,8 @@ jobs:
           PYTHON: python
       - run: python tests/v2/install.py
       - run: python tests/v4/phase-b.py
+      - run: python tests/v402/p0.py
+      - run: python tests/v402/upgrades.py
       - run: php -n tests/v4/features.php
       - run: python tools/v4-inventory.py
       - run: php -n tests/v4/hosting.php

@@ -16,6 +16,7 @@ final class ModuleRegistry
     private ?Container $container = null;
     private ?Capabilities $capabilities = null;
     private bool $canonical = false;
+    private array $priorities = [];
     private ?CompositionPlan $plan = null;
 
     public function __construct(private readonly Logger $logger)
@@ -45,7 +46,7 @@ final class ModuleRegistry
         $this->capabilities = $capabilities ?? new Capabilities();
         if ($this->canonical) {
             $disabled = array_keys(array_filter($this->health, static fn (array $health): bool => $health['status'] === 'disabled'));
-            $this->plan = CompositionPlan::resolve($this->modules, $disabled);
+            $this->plan = CompositionPlan::resolve($this->modules, $disabled, $this->priorities);
             foreach ($this->plan->order as $name) {
                 foreach ($this->plan->definitions[$name]['requires'] as $capability) {
                     if (!$this->capabilities->has($capability)) { throw new \LogicException('Unavailable composition capability: ' . $capability); }
@@ -138,6 +139,17 @@ final class ModuleRegistry
     public function health(): array
     {
         return $this->health;
+    }
+
+    public function priority(string $id, int $priority): void
+    {
+        if ($this->registered || abs($priority) > 1000) { throw new \LogicException('Set a bounded priority before module registration.'); }
+        $this->priorities[$id] = $priority;
+    }
+
+    public function moduleClass(string $id): ?string
+    {
+        return isset($this->modules[$id]) ? $this->modules[$id]::class : null;
     }
 
     public function contexts(): array

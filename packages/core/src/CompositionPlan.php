@@ -8,9 +8,12 @@ final readonly class CompositionPlan implements \JsonSerializable
     private function __construct(public array $order, public array $definitions, public array $manifests) {}
 
     /** @param array<string, Module> $modules @param list<string> $disabled */
-    public static function resolve(array $modules, array $disabled = []): self
+    public static function resolve(array $modules, array $disabled = [], array $priorities = []): self
     {
-        ksort($modules, SORT_STRING);
+        foreach ($priorities as $priority) {
+            if (!is_int($priority) || abs($priority) > 1000) { throw new \InvalidArgumentException('Module priority must be -1000..1000.'); }
+        }
+        uksort($modules, static fn(string $a,string $b):int=>[$priorities[$a]??0,$a]<=>[$priorities[$b]??0,$b]);
         $definitions = []; $manifests = [];
         foreach ($modules as $id => $module) {
             $dependencies = $module->dependencies();
@@ -20,6 +23,7 @@ final readonly class CompositionPlan implements \JsonSerializable
             $requires = $manifest->requires; sort($requires, SORT_STRING);
             $source = (new \ReflectionClass($module))->getFileName();
             $definitions[$id] = ['class' => DeclarationIdentity::normalize($module::class), 'source_hash' => $source === false ? null : hash_file('sha256', $source), 'version' => $manifest->version, 'enabled' => !in_array($id, $disabled, true), 'dependencies' => $dependencies, 'requires' => $requires];
+            if (($priorities[$id] ?? 0) !== 0) { $definitions[$id]['priority'] = $priorities[$id]; }
             $manifests[$id] = $manifest;
         }
         $order = []; $visited = []; $active = [];

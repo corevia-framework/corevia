@@ -18,6 +18,7 @@ final class Corevia
     private ?FlowEngine $engine = null;
     private ?RuntimeProfile $runtimeProfile = null;
     private bool $profileRegistration = false;
+    private bool $generatedRegistration = false;
 
     private function __construct(public readonly string $basePath, public readonly RunStore $store, public readonly Logger $logger, ?ConfigRepository $config = null, ?Capabilities $capabilities = null)
     {
@@ -118,6 +119,10 @@ final class Corevia
 
     public function boot(array $config = []): void
     {
+        if (!$this->generatedRegistration) {
+            GeneratedModules::register($this);
+            $this->generatedRegistration = true;
+        }
         $this->kernel->boot(function () use ($config): void {
             $modules = $this->config->get('modules', []);
             if (!is_array($modules)) {

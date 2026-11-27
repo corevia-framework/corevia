@@ -102,6 +102,17 @@ def assemble():
     runtime['v3-compatibility.json'] = canonical({'format': 1, 'commit': baseline,
         'autoload': hashlib.sha256(legacy['autoload.php']).hexdigest(),
         'packages': {name: hashlib.sha256(data).hexdigest() for name, data in legacy.items() if name.startswith('packages/')}})
+    compatibility = json.loads(runtime['v3-compatibility.json'])
+    compatibility['source_baselines'] = {}
+    for version in ['4.0.0', '4.0.1']:
+        commit = subprocess.check_output(GIT + ['rev-parse', 'refs/tags/v' + version + '^{}'], cwd=ROOT, text=True).strip()
+        raw = subprocess.check_output(GIT + ['archive', '--format=zip', commit, 'packages', 'autoload.php'], cwd=ROOT)
+        with zipfile.ZipFile(io.BytesIO(raw)) as incoming:
+            files = {name: incoming.read(name).replace(b'\r\n', b'\n') for name in incoming.namelist() if not name.endswith('/')}
+        compatibility['source_baselines'][version] = {'commit': commit,
+            'autoload': hashlib.sha256(files['autoload.php']).hexdigest(),
+            'packages': {name: hashlib.sha256(data).hexdigest() for name, data in files.items() if name.startswith('packages/')}}
+    runtime['v3-compatibility.json'] = canonical(compatibility)
     # Embed an application skeleton inside the library so installed CLI tools can compose new apps.
     for name, data in application.items():
         runtime['starters/application/skeleton/' + name] = data

@@ -105,7 +105,7 @@ Every locked requirement below was audited before implementation. Subrequirement
 | P1-0.17 | - `--module=Name` and app-level defaults; PSR-4 namespaces, correct imports and discoverability; integrate existing module auto-registration rather than inventing a second module registry. | PARTIAL / MISSING as audited above | Pending focused tests |
 | P1-0.18 | - Create files only under validated application/module-owned paths, respecting the actual repository layout. Refuse path traversal, invalid class names, generated-name collisions and overwrite of edited files. `--force`, if implemented, requires explicit confirmation and backup; default must never overwrite. | PARTIAL / MISSING as audited above | Pending focused tests |
 | P1-0.19 | - Expose `--help`, relevant `--dry-run`/preview and created file paths. Generation must be repeatable without duplicate registrations/routes/imports, and cleanly error on duplicate resources. | PARTIAL / MISSING as audited above | Pending focused tests |
-| P1-0.20 | - Derive generator templates from genuine Corevia routing/rendering/DI/persistence interfaces—not Laravel code that fails at runtime. Do not ship empty placeholder controllers/models as "complete". | PARTIAL / MISSING as audited above | Pending focused tests |
+| P1-0.20 | - Derive generator templates from genuine Corevia routing/rendering/DI/persistence interfacesâ€”not Laravel code that fails at runtime. Do not ship empty placeholder controllers/models as "complete". | PARTIAL / MISSING as audited above | Pending focused tests |
 | P1-0.21 | - Support schema field declarations for fast scaffolding (e.g. quoted `--fields="name:string,price:decimal(10,2),active:boolean"`), with field identifier/type validation and SQLite-safe mappings; handle complicated parsing without splitting inside parentheses. Provide an interactive mode if appropriate, but never require interaction in CI. | PARTIAL / MISSING as audited above | Pending focused tests |
 | P1-0.22 | - Generated controller must invoke generated model/repository/service and validation; web form views must display validation errors, persist safe old input where supported, include CSRF, escape output and correctly distinguish create/edit forms. Explicitly reject unsupported combinations of flags. | PARTIAL / MISSING as audited above | Pending focused tests |
 | P1-0.23 | - `--api` generates JSON endpoints/transformers and skips HTML views unless `--web` also requested; `--web` generates full HTML index/create/edit/show pages and POST/PUT/PATCH/DELETE handling with safe method override if required. Both options together create both functional surfaces on non-colliding route prefixes. | PARTIAL / MISSING as audited above | Pending focused tests |
@@ -187,4 +187,18 @@ Every locked requirement below was audited before implementation. Subrequirement
 
 ## Execution record
 
-Audit complete. P0 implementation begins next. No feature implementation or test success is claimed yet.
+Audit was committed before feature changes (0e28e0f).
+
+### P0 implementation and acceptance
+
+| Item | Status | Implementation | Executed evidence |
+| --- | --- | --- | --- |
+| P0-1 | DONE | ApplicationFiles, GeneratedModules, GeneratedModule, ModuleRegistry, CompositionPlan | tests/v402/p0.py: generated and explicit modules, profiles, priority, disabled/missing/cyclic/invalid modules, unrelated PHP isolation |
+| P0-2 | DONE | ScaffoldGenerator + unchanged legacy paths; module.json action/flow registrations | Executable generated action/flow, persisted idempotency, duplicate/collision/preview safety |
+| P0-3 | DONE | SchemaDefinition, MigrationPaths, existing MigrationRunner | SQLite create/add/drop/rollback, checksums, duplicate IDs, scope isolation; existing tests/v4/data.php transactional partial-failure contract passed |
+| P0-4 | DONE | CommandCatalog, CommandInput, ApplicationCommand, Console | 61 CLI check groups including per-command help, explicit extension invocation without autoload during list, flags/arguments/errors |
+| P0-5 | DONE for available local fixtures | Existing package/upgrade runners extended with V4 source baseline fingerprints | tests/v4/compatibility.py, persistence.py, phase-b.py and tests/v402/upgrades.py passed; actual V4.0.0/V4.0.1 edited-app/state/migration/rollback and fork-refusal cases |
+
+P0 local runtime: PHP 8.3.35, Python 3.13.14. Existing kernel suite: 14/14 passed.
+Linux/PowerShell interactive terminal coverage and final 8.2/8.4 matrix are not yet claimed; CI execution will remain pending while pushes are prohibited.
+P1/P2 remain unimplemented at this phase boundary. No remote push, tag or publication occurred.

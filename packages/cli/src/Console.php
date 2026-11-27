@@ -18,24 +18,34 @@ final readonly class Console
 
     public function run(array $argv): int
     {
-        $command = $argv[1] ?? 'help';
         $options = [];
-        foreach (array_slice($argv, 2) as $arg) {
-            if (str_starts_with($arg, '--')) {
-                [$key, $value] = array_pad(explode('=', substr($arg, 2), 2), 2, 'true');
-                $options[$key] = $value;
-            }
-        }
         try {
-            if(in_array($command,['migration:status','migration:up','migration:down'],true)){
-                if(array_diff(array_keys($options),['connection','directory','steps'])){throw new \InvalidArgumentException('Unknown migration option.');}
-                $configuration=ConfigRepository::load($this->basePath.'/config/settings',getenv('APP_ENV')?:'development');
-                $manager=new DatabaseManager($configuration->get('database',[]));
-                try{
-                    $runner=new \Corevia\Persistence\MigrationRunner($manager->sql($options['connection']??null));$directory=$options['directory']??$this->basePath.'/database/migrations';
-                    $result=match($command){'migration:status'=>$runner->status($directory),'migration:up'=>$runner->up($directory),default=>$runner->down($directory,filter_var($options['steps']??1,FILTER_VALIDATE_INT)?:throw new \InvalidArgumentException('Invalid rollback count.'))};
-                    $this->print($result);return 0;
-                }finally{$manager->disconnect();}
+            [$arguments, $options] = CommandCatalog::parse($argv, $this->basePath);
+            $command = array_shift($arguments);
+            $argv = [$argv[0], $command, ...$arguments];
+            if ($command === 'list' || $command === 'help') {
+                echo CommandCatalog::help($this->basePath, $command === 'help' ? ($argv[2] ?? null) : null);
+                return 0;
+            }
+            $extension = \Corevia\Core\ApplicationFiles::manifest($this->basePath)['commands'][$command] ?? null;
+            if ($extension !== null) {
+                $class = \Corevia\Core\ApplicationFiles::applicationClass($this->basePath, $extension['class']);
+                if (!is_subclass_of($class, ApplicationCommand::class)) { throw new \InvalidArgumentException('Command class must implement ApplicationCommand.'); }
+                $bootstrap = require $this->basePath . '/config/runtime.php';
+                $runtime = $bootstrap($this->basePath);
+                $app = $runtime['app'];
+                $output = $app->scope('cli', fn()=>$app->container->get($class)->run(new CommandInput($arguments, $options)));
+                if (is_int($output)) { return $output; }
+                $this->print($output); return 0;
+            }
+            if (in_array($command, ['migration:status','migration:up','migration:down'], true)) {
+                $this->print(MigrationPaths::run($this->basePath, $command, $options));
+                return 0;
+            }
+            if (in_array($command, ['make:module','make:migration'], true)
+                || in_array($command, ['make:action','make:flow'], true) && isset($options['module'])) {
+                $this->print((new ScaffoldGenerator($this->basePath))->generate(substr($command, 5), $argv[2] ?? '', $options));
+                return 0;
             }
             if($command==='openapi:export'){
                 $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);
@@ -221,7 +231,7 @@ final readonly class Console
                 return 0;
             }
             if (str_starts_with($command, 'make:')) {
-                return $this->generate(substr($command, 5), $argv[2] ?? '');
+                return $this->generate(substr($command, 5), $argv[2] ?? '', isset($options['dry-run']));
             }
             if ($command === 'serve') {
                 $profile=getenv('COREVIA_PROFILE')?:null;
@@ -370,7 +380,7 @@ final readonly class Console
         echo json_encode($value, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;
     }
 
-    private function generate(string $kind, string $name): int
+    private function generate(string $kind, string $name, bool $preview = false): int
     {
         if (!preg_match('/^[A-Z][A-Za-z0-9]*$/D', $name)) {
             throw new \InvalidArgumentException('Use a PascalCase name.');
@@ -383,17 +393,11 @@ final readonly class Console
             'event' => ["app/Generated/Events/$name.php", $header . "namespace App\\Generated\\Events;\n\nfinal readonly class $name implements \\JsonSerializable\n{\n    public function __construct(public array \$payload) {}\n    public function jsonSerialize(): array { return \$this->payload; }\n}\n"],
             default => throw new \InvalidArgumentException('Unknown generator.'),
         };
-        $path = $this->basePath . '/' . $file;
-        if (!is_dir(dirname($path))) {
-            mkdir(dirname($path), 0755, true);
-        }
-        $handle = @fopen($path, 'x');
-        if ($handle === false) {
-            throw new \RuntimeException('File exists or cannot be created.');
-        }
-        fwrite($handle, $source);
-        fclose($handle);
-        echo 'Created ' . $file . '. Register it explicitly in your module/bootstrap.' . PHP_EOL;
+        $plan = new ScaffoldPlan($this->basePath);
+        $plan->create($file, $source);
+        $report = $plan->apply($preview);
+        if ($preview) { $this->print($report); }
+        else { echo 'Created ' . $file . '. Register it explicitly in your module/bootstrap.' . PHP_EOL; }
         return 0;
     }
 }
