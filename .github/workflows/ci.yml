@@ -175,6 +175,7 @@ jobs:
       - run: composer install --working-dir=tests/v4/passkey-dependencies --no-interaction --no-scripts --no-plugins --prefer-dist
       - run: composer validate --working-dir=tests/v4/passkey-dependencies --strict
       - run: composer audit --working-dir=tests/v4/passkey-dependencies --locked
+      - run: php tests/v402/passkey-minimum.php
       - run: node tests/v4/passkey-browser.mjs
   dart:
     runs-on: ubuntu-latest

@@ -2,6 +2,8 @@
 
 ## 4.0.2 - Unreleased
 
+- Reject vulnerable or prerelease optional WebAuthn verifier versions below stable 5.3.13; update the isolated acceptance lock to web-auth/webauthn-lib 5.3.17 and symfony/serializer 7.4.25 after the live advisory audit reported eight advisories. Add a minimum-version regression check without adding a root runtime dependency.
+
 - Add explicit module/action/flow registration, module-aware checksummed migration scaffolds, discoverable command metadata and safe V3/V4 source-baseline upgrade fixtures.
 - Add individual application-owned MVC, request, middleware, route, service, job, command, test, seeder, factory, policy, serializer and component generators with collision checks and dry runs.
 - Add complete prepared-PDO web/API CRUD generation with typed validation, pagination, CSRF, authorization, safe serialization, explicit transactions and real generated application tests.

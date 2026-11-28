@@ -126,6 +126,7 @@ def main():
         for name, command in [('passkey-dependencies', ['install', '--no-interaction', '--no-scripts', '--no-plugins', '--prefer-dist']),
                               ('passkey-metadata', ['validate', '--strict']), ('passkey-advisories', ['audit', '--locked'])]:
             checks.append((name, composer_command + ['--working-dir=' + str(optional), *command], {}))
+        checks.append(('passkey-minimum', [php, 'tests/v402/passkey-minimum.php'], {}))
         checks.append(('passkey-browser', ['node', 'tests/v4/passkey-browser.mjs'], {'COREVIA_PASSKEY_AUTOLOAD': str(optional / 'vendor/autoload.php')}))
     report = {'format': 1, 'source': baseline, 'checks': [], 'release_ready': False,
               'runtimes': {'python': sys.version.split()[0], 'php': subprocess.run([php, '-r', 'echo PHP_VERSION;'], capture_output=True, text=True, check=True).stdout,

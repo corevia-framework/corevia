@@ -154,18 +154,19 @@ universal setup-time SLA.
 
 These are reported harness checks/groups, not an invented combined assertion total.
 The final source-bound acceptance supplement and individual command logs are private
-under storage/v402-final-evidence/ and storage/final-validation/. They are intentionally
+under storage/v402-final-evidence-security/ and storage/final-validation/. They are intentionally
 excluded from distribution. Run release:check to query the final consolidated evidence;
 GitHub CI evidence on the exact final commit is a separate mandatory gate.
 
 | Check | PHP 8.2.12 | PHP 8.3.35 | PHP 8.4.28 |
 | --- | --- | --- | --- |
 | Full php corevia test | PASS: 108 PASS groups | PASS: 108 PASS groups | PASS: 108 PASS groups |
-| PHP lint | PASS: 452 files | PASS: 452 files | PASS: 452 files |
+| PHP lint | PASS: 453 files | PASS: 453 files | PASS: 453 files |
 | Composer validate --strict | PASS | PASS | PASS |
 | P0 acceptance | PASS: 61 checks | PASS: 61 checks | PASS: 61 checks |
 | MVC acceptance | PASS: 76 checks | PASS: 76 checks | PASS: 76 checks |
 | Admin acceptance, sequential | PASS: 75 checks | PASS: 75 checks | PASS: 75 checks |
+| Patched WebAuthn minimum/parser | PASS: 9 checks | PASS: 9 checks | PASS: 9 checks |
 | Queue/process acceptance | PASS: 17 groups | PASS: 17 groups | PASS: 17 groups |
 
 The native suite reported no SKIP lines in these runs. External service suites were
@@ -222,7 +223,9 @@ archive exclusions were verified against synthetic credentials/runtime files whi
 retaining every tracked package/protocol/SDK/starter resource. No Composer install
 hook migrates a database, creates an account or sends a message.
 
-No public API was removed. WorkQueue remains unchanged; supervision is an optional port.
+No public API was removed. The optional WebAuthn bridge now rejects known-vulnerable
+versions below stable 5.3.13; this verified security exception requires an application
+choosing passkeys to update its optional dependency. WorkQueue remains unchanged; supervision is an optional port.
 Legacy templates, routes, explicit modules and linear flow hashes retain regression
 coverage. Invalid flow declarations and structurally ambiguous generated routes now
 fail explicitly, with diagnostics, before effects.
@@ -271,7 +274,29 @@ local success cannot substitute for GitHub CI on the exact final commit.
 
 Local source commits before the final handoff documentation:
 0e28e0f (audit), 3bc264e (P0), 649213e (P1), bc51a74 (P2),
-35a8aea (Composer demo/version/upgrade documentation).
+35a8aea (Composer demo/version/upgrade documentation), e37a3c9 (complete handoff report).
 Use git log and git rev-parse HEAD in this worktree for the final documentation commit.
 
 Proposed GitHub notes: [release-notes.md](release-notes.md).
+
+## Advisory gate correction during final acceptance
+
+The first frozen-source run completed 38 of 39 checks successfully. Its live Composer
+audit reported eight advisories affecting the optional web-auth/webauthn-lib 5.3.12
+and symfony/serializer 7.4.23 acceptance dependencies. This was a real release blocker,
+not waived as an unavailable environment.
+
+A targeted minimal update changed only those two locked packages to 5.3.17 and 7.4.25:
+zero installs and zero removals. The root framework composer.json still adds no runtime
+dependency. WebAuthnVerifier rejects versions below stable 5.3.13 and unsupported/prerelease
+versions. A new regression test exercises the real bridge with isolated dependency
+metadata and rejects an oversized declared CBOR length without allocation.
+
+Primary references: [WebAuthn parser advisory](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-rxc4-cg58-jrpw),
+[Symfony Serializer attribute advisory](https://symfony.com/cve-2026-133752) and
+[Symfony Serializer nesting advisory](https://symfony.com/cve-2026-133761).
+The updated dependency audit and actual JSON/SQLite virtual-authenticator browser
+ceremonies passed. Version-guard checks passed on PHP 8.2/8.3/8.4. The final consolidated
+plan now includes the new passkey-minimum gate (40 checks); its immutable source-bound
+supplement records the result after this corrective commit. The original failed run
+is retained privately at storage/v402-final-evidence/ for traceability.

@@ -16,6 +16,8 @@ optional modules, integrations, SDKs and CVP protocols remain available.
   branding uploads. Installation is resumable and preserves existing credentials.
 - Declare modules/actions/flows explicitly, generate checksummed scoped migrations,
   inspect route owners and discover extension commands without directory scanning.
+- Reject vulnerable/prerelease optional WebAuthn bridge dependencies below stable 5.3.13;
+  refresh its isolated acceptance lock and verify the patched parser/version guard.
 - Add escaped layout inheritance and opt-in durable conditional flow branching.
 - Supervise existing SQL queues with owner fencing, heartbeat, cooperative cancellation,
   failed-job inspection and tested killed-worker recovery.

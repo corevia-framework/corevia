@@ -25,6 +25,7 @@ A	docs/v4.0.2/templates-and-frontends.md
 A	docs/v4.0.2/upgrade.md
 A	docs/v4.0.2/workflows-and-jobs.md
 M	docs/v4/acceptance.json
+M	docs/v4/identity-and-data.md
 M	docs/v4/optional-validation.md
 M	docs/v4/release.md
 A	packages/auth/src/AdminConnections.php
@@ -40,6 +41,7 @@ A	packages/auth/src/ResourceController.php
 A	packages/auth/src/ResourcePolicy.php
 M	packages/auth/src/SessionMiddleware.php
 M	packages/auth/src/SqlAuthStore.php
+M	packages/auth/src/WebAuthnVerifier.php
 A	packages/cli/src/AdminInstaller.php
 A	packages/cli/src/ApplicationCommand.php
 M	packages/cli/src/ApplicationUpgrade.php
@@ -91,6 +93,8 @@ A	packages/persistence-pdo/src/SchemaDefinition.php
 M	packages/persistence-pdo/src/SqlConnection.php
 M	packages/persistence-pdo/src/SqlCoordinator.php
 M	tests/v4/composer-project.py
+M	tests/v4/passkey-dependencies/composer.json
+M	tests/v4/passkey-dependencies/composer.lock
 A	tests/v402/admin-browser.cjs
 A	tests/v402/admin-storage.php
 A	tests/v402/admin.py
@@ -100,6 +104,7 @@ A	tests/v402/data-views.php
 A	tests/v402/flow-validation.php
 A	tests/v402/mvc.py
 A	tests/v402/p0.py
+A	tests/v402/passkey-minimum.php
 A	tests/v402/queue.php
 A	tests/v402/queue.py
 A	tests/v402/support.py

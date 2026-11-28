@@ -4,7 +4,7 @@
   "license": "MIT",
   "require": {
     "php": ">=8.2",
-    "web-auth/webauthn-lib": "~5.3.12"
+    "web-auth/webauthn-lib": "~5.3.13"
   },
   "config": {
     "allow-plugins": false,

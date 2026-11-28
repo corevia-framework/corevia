@@ -78,3 +78,19 @@ local evidence and GitHub CI on the actual release commit. A local no-push candi
 cannot satisfy that publication gate. See [the implementation report](REPORT.md) for
 executed checks and [optional validation](../v4/optional-validation.md) for unavailable
 provider/hosting/device checks. Restore matching code and data together on rollback.
+
+## Optional WebAuthn security minimum
+
+If the application enables the WebAuthnVerifier bridge, upgrade its optional dependency
+to stable 5.3.13 or newer within the supported 5.3 branch before deploying this patch:
+
+~~~sh
+composer require 'web-auth/webauthn-lib:~5.3.13'
+composer audit --locked
+~~~
+
+The v4.0.2 bridge rejects older vulnerable and prerelease versions. The isolated
+acceptance lock now uses web-auth/webauthn-lib 5.3.17 and symfony/serializer 7.4.25;
+this does not add a mandatory dependency to the framework project. Keep application
+dependencies audited too. The minimum is an intentional compatibility exception to
+fix a verified security defect, not a public method-signature change.
