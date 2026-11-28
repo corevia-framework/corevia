@@ -6,7 +6,7 @@ Branch: feature/v4.0.2-completion; clean isolated worktree at storage/v402-works
 The user-authorized locked specification supersedes the local CODEX.md historical V2 branch suggestion. No push, tag, release or remote credential change is authorized.
 Packagist checked: corevia-framework/corevia is registered as project; previous v4.0.1 preparation wording is outdated.
 
-Current checkpoint: P0 implemented and committed; P1 implemented with local acceptance below. P2 and final release gates remain in progress. No publication is authorized.
+Current checkpoint: P0, P1 and P2 are implemented locally. Final versioned installation, upgrade and cross-version release gates remain in progress. No publication is authorized.
 
 ## Initial audit (before implementation)
 
@@ -262,3 +262,39 @@ database/provider environments are separate acceptance, not implied by local SQL
 Admin metadata explicitly requires pdo_sqlite; unrelated framework use remains PDO-free.
 A -n run confirms the actionable admin preflight failure and successful database-free
 validation/layout tests. React admin/CRUD are rejected explicitly, not represented by fake UI.
+
+## P2 integration checkpoint
+
+| Feature | Implementation | Executed evidence | State |
+| --- | --- | --- | --- |
+| Structured branching | Flow labels/branch/jump/end and FlowGraph; only opt-in graphs add fingerprint metadata | True/false, nesting, explicit end, graph rejection, persisted decisions and retry | DONE |
+| Legacy workflow compatibility | Step layout and old linear fingerprint algorithm unchanged | Exact legacy hash assertion; all original flow/kernel tests | DONE |
+| Runtime ownership validation | ModuleRegistry action closure and per-flow allowed entries | Mutated flow cannot call an undeclared healthy peer module | DONE |
+| Shared queue supervision | Optional SupervisedQueue, JobControl and SqlCoordinator terminal states/fencing | SQLite unit interleavings, stale owner, cancellation/complete ordering, backoff and stable retry key | DONE |
+| Real process reliability | Existing JobWorker with checkpoints and optional bounded job budget | Competing PHP processes; actual killed worker reclaimed after lease expiry; one deduplicated effect | DONE |
+| Lease renewal/cancellation | Fenced heartbeat, bounded parent deadline and cooperative acknowledgment | 11-second live heartbeat beyond initial 10-second lease, then cancellation and cleanup | DONE |
+| Queue CLI and generated jobs | failed/show/retry/cancel/work; explicit GeneratedJobs loader and application scope | 17 CLI/process acceptance groups; two scoped resources disposed once | DONE |
+| Data transaction integration | Lazy shared GeneratedData connection; explicit caller binding wins | Generated service participates in the same application SQL transaction | DONE |
+| Package boundaries | HTTP RouteProvider port; higher composition in CLI, auth/data resource integration in Auth; ConfigRepository/Console audited includes | Architecture checker and six negative-boundary regressions pass; rules were not relaxed | DONE |
+| Admin SQL connection selection | Existing MySQL/PostgreSQL defaults or explicit connection; private separate SQLite files otherwise; only required explicit DDL/auth initialization | SQLite end-to-end; three-driver DDL is implemented; external driver execution remains unverified | DONE implementation / DEFERRED live external acceptance |
+
+The architecture gate identified improper direct HTTP-to-auth/persistence references in
+the first P1 slice. Integration code was moved to its allowed higher layers and the Router
+now consumes an explicit RouteProvider contract declared in the application manifest.
+App-class metadata is derived from generator scope, not static framework imports of App
+classes. New configuration execution uses the existing audited loaders. No architecture
+allowlist was weakened.
+
+Admin source and connection choices are receipt-bound for resumable installs. Existing
+unowned database tables are refused. Required SQL auth initialization is part of explicit
+installation. Settings apply the saved timezone and contrast-safe custom colors, while
+metadata/identity transactions remain honestly separate.
+
+The first real-process test left a Python sqlite3 connection open during fixture removal;
+that test-harness handle was explicitly closed and the suite passed with fixture cleanup.
+No cancellation test claims that native I/O can be forcibly interrupted or that an already
+performed effect was rolled back.
+
+See [workflow/job guide](workflows-and-jobs.md), [application development](application-development.md)
+and [admin guide](admin.md). Final release matrices and archive/upgrade acceptance are
+recorded separately after the release version is prepared.

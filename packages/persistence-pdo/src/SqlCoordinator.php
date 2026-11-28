@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 namespace Corevia\Persistence;
-use Corevia\Core\{JobClaim,WorkQueue};
+use Corevia\Core\{JobClaim,SupervisedQueue};
 /** Shared SQL leases/queue. Automatic retries require idempotent handlers. */
-final readonly class SqlCoordinator implements WorkQueue
+final readonly class SqlCoordinator implements SupervisedQueue
 {
     public function __construct(private SqlConnection $db,private string $prefix='cv_work',private int $attempts=6,private int $ttl=86400)
     {
@@ -49,7 +49,7 @@ final readonly class SqlCoordinator implements WorkQueue
     /** Metadata only; payloads/results and owner tokens are deliberately excluded. */
     public function inspect(string $status='dead',int $limit=50):array
     {
-        $this->available();if(!in_array($status,['pending','running','done','dead'],true)||$limit<1||$limit>100){throw new \InvalidArgumentException('Invalid job inspection.');}
+        $this->available();if(!in_array($status,['pending','running','done','dead','cancelling','cancelled'],true)||$limit<1||$limit>100){throw new \InvalidArgumentException('Invalid job inspection.');}
         return $this->db->select('SELECT id,task,status,ready,expires,lease,attempt FROM '.$this->table('jobs').' WHERE status=:status ORDER BY ready,id LIMIT '.$limit,['status'=>$status]);
     }
     /** Explicit operator action; same job/effect ID, bounded lifetime, dead jobs only. */
@@ -61,15 +61,62 @@ final readonly class SqlCoordinator implements WorkQueue
     public function claim(int $now,int $seconds=60):?JobClaim
     {
         $this->seconds($seconds);return $this->locked(function()use($now,$seconds):?JobClaim{
+            $this->db->execute('UPDATE '.$this->table('jobs').' SET status=?,owner=?,lease=0 WHERE status=? AND lease<=?',['cancelled','','cancelling',$now]);
             $this->db->execute('DELETE FROM '.$this->table('jobs').' WHERE expires<=:now',['now'=>$now]);$this->db->execute('UPDATE '.$this->table('jobs').' SET status=:dead WHERE status=:running AND lease<=:now AND attempt>=:attempts',['dead'=>'dead','running'=>'running','now'=>$now,'attempts'=>$this->attempts]);
             $row=$this->db->select('SELECT * FROM '.$this->table('jobs').' WHERE (status=:pending OR (status=:running AND lease<=:now)) AND ready<=:ready AND attempt<:attempts ORDER BY ready,id LIMIT 1',['pending'=>'pending','running'=>'running','now'=>$now,'ready'=>$now,'attempts'=>$this->attempts])[0]??null;if($row===null){return null;}$owner=bin2hex(random_bytes(16));$attempt=(int)$row['attempt']+1;
             $this->db->execute('UPDATE '.$this->table('jobs').' SET status=:status,owner=:owner,lease=:lease,attempt=:attempt WHERE id=:id',['status'=>'running','owner'=>$owner,'lease'=>$now+$seconds,'attempt'=>$attempt,'id'=>$row['id']]);return new JobClaim($row['id'],$row['task'],$attempt,json_decode($row['input'],true,64,JSON_THROW_ON_ERROR),$owner);
         });
     }
-    public function renew(JobClaim $claim,int $now,int $seconds=60):bool{$this->seconds($seconds);return $this->locked(fn():bool=>$this->db->execute('UPDATE '.$this->table('jobs').' SET lease=:lease WHERE id=:id AND owner=:owner AND status=:status AND lease>:now AND expires>:expiry',['lease'=>$now+$seconds,'id'=>$claim->id,'owner'=>$claim->token(),'status'=>'running','now'=>$now,'expiry'=>$now])->rowCount()===1);}
+    public function renew(JobClaim $claim,int $now,int $seconds=60):bool
+    {
+        $this->seconds($seconds);
+        return $this->locked(function()use($claim,$now,$seconds):bool{
+            $until=$now+$seconds;
+            $changed=$this->db->execute('UPDATE '.$this->table('jobs').' SET lease=CASE WHEN lease<? THEN ? ELSE lease END WHERE id=? AND owner=? AND status=? AND lease>? AND expires>?',[$until,$until,$claim->id,$claim->token(),'running',$now,$now])->rowCount();
+            if($changed===1){return true;}
+            return $this->db->select('SELECT id FROM '.$this->table('jobs').' WHERE id=? AND owner=? AND status=? AND lease>=? AND expires>?',[$claim->id,$claim->token(),'running',$until,$now])!==[];
+        });
+    }
     public function complete(JobClaim $claim,array $result,int $now):bool{$json=$this->json($result);return $this->locked(fn():bool=>$this->db->execute('UPDATE '.$this->table('jobs').' SET status=:done,result=:result,owner=:empty,lease=0 WHERE id=:id AND owner=:owner AND status=:running AND lease>:now AND expires>:expiry',['done'=>'done','result'=>$json,'empty'=>'','id'=>$claim->id,'owner'=>$claim->token(),'running'=>'running','now'=>$now,'expiry'=>$now])->rowCount()===1);}
     public function fail(JobClaim $claim,int $now,bool $permanent=false):bool{return $this->locked(fn():bool=>$this->db->execute('UPDATE '.$this->table('jobs').' SET status=:next,ready=:ready,owner=:empty,lease=0 WHERE id=:id AND owner=:owner AND status=:running AND lease>:now AND expires>:expiry',['next'=>$permanent||$claim->attempt>=$this->attempts?'dead':'pending','ready'=>$now+min(3600,5*(2**($claim->attempt-1))),'empty'=>'','id'=>$claim->id,'owner'=>$claim->token(),'running'=>'running','now'=>$now,'expiry'=>$now])->rowCount()===1);}
     public function status():array{$this->available();$result=['pending'=>0,'running'=>0,'done'=>0,'dead'=>0];foreach($this->db->select('SELECT status,COUNT(*) AS count FROM '.$this->table('jobs').' GROUP BY status') as $row){$result[$row['status']]=(int)$row['count'];}return $result;}
+    private function jobId(string $id):void{if(!preg_match('/^[a-f0-9]{32}$/D',$id)){throw new \InvalidArgumentException('Invalid job identifier.');}}
+
+    /** Safe operator metadata; payloads, results and fencing tokens remain private. */
+    public function describe(string $id):?array
+    {
+        $this->jobId($id);$this->available();
+        return $this->db->select('SELECT id,task,status,ready,expires,lease,attempt FROM '.$this->table('jobs').' WHERE id=?',[$id])[0]??null;
+    }
+
+    /** Serialized against claim/complete/fail. A request does not interrupt native code. */
+    public function cancel(string $id,int $now):array
+    {
+        $this->jobId($id);
+        return $this->locked(function()use($id,$now):array{
+            $row=$this->db->select('SELECT status,lease,expires FROM '.$this->table('jobs').' WHERE id=?',[$id])[0]??null;
+            if($row===null){return ['id'=>$id,'status'=>'not_found','changed'=>false];}
+            if(!in_array($row['status'],['pending','running','cancelling'],true)){return ['id'=>$id,'status'=>$row['status'],'changed'=>false];}
+            $running=$row['status']!=='pending'&&(int)$row['lease']>$now&&(int)$row['expires']>$now;
+            $next=$running?'cancelling':'cancelled';$changed=$next!==$row['status'];
+            if($next==='cancelling'){$this->db->execute('UPDATE '.$this->table('jobs').' SET status=? WHERE id=?',[$next,$id]);}
+            else{$this->db->execute('UPDATE '.$this->table('jobs').' SET status=?,owner=?,lease=0 WHERE id=?',[$next,'',$id]);}
+            return ['id'=>$id,'status'=>$next,'changed'=>$changed];
+        });
+    }
+
+    public function claimState(JobClaim $claim,int $now):string
+    {
+        $this->available();
+        $row=$this->db->select('SELECT status FROM '.$this->table('jobs').' WHERE id=? AND owner=? AND lease>? AND expires>?',[$claim->id,$claim->token(),$now,$now])[0]??null;
+        return $row!==null&&in_array($row['status'],['running','cancelling'],true)?$row['status']:'lost';
+    }
+
+    public function cancelClaim(JobClaim $claim,int $now):bool
+    {
+        return $this->locked(fn():bool=>$this->db->execute('UPDATE '.$this->table('jobs').' SET status=?,owner=?,lease=0 WHERE id=? AND owner=? AND status=? AND lease>? AND expires>?',['cancelled','',$claim->id,$claim->token(),'cancelling',$now,$now])->rowCount()===1);
+    }
+
     public function acquire(string $resource,int $now,int $seconds=60):?CoordinationLease
     {
         $this->seconds($seconds);if($resource===''||strlen($resource)>512){throw new \InvalidArgumentException('Invalid lease resource.');}$key=hash('sha256',$resource);

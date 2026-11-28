@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Corevia\Http;
+namespace Corevia\Auth;
 
-use Corevia\Auth\AuthContext;
+use Corevia\Http\{ApiProblem,ApiResponse,Request,Response,View,ResourceSerializer,ResourceFlash};
 use Corevia\Core\{Corevia, TenantScope};
 use Corevia\Persistence\{DataModel, DataValidation};
 

@@ -110,7 +110,10 @@ final class ModuleRegistry
                 $collect($dependency);
             }
             foreach ($context->registeredFlows as $flow) {
-                foreach ($flow->steps as $step) {
+                $graphErrors=FlowGraph::errors($flow);
+                if($graphErrors!==[]){throw new \RuntimeException($graphErrors[0]['code'].' at step '.$graphErrors[0]['step'].': '.$graphErrors[0]['message']);}
+                foreach ($flow->steps as $index=>$step) {
+                    if(isset($flow->controls[$index])){continue;}
                     $referenced = $step->checkpoint !== null ? [] : ($step->parallelActions ?: [$step->action]);
                     if ($step->compensation !== null) { $referenced[] = $step->compensation; }
                     foreach ($referenced as $action) {
@@ -134,6 +137,19 @@ final class ModuleRegistry
             $this->logger->log('error', 'Module registration failed', ['module' => $name, 'exception' => $exception::class]);
             return false;
         }
+    }
+
+    /** Healthy owner plus its declared dependency closure; no discovery or execution. */
+    public function actionDeclarations(string $module):array
+    {
+        $actions=[];$seen=[];
+        $collect=function(string $name)use(&$collect,&$actions,&$seen):void{
+            if(isset($seen[$name])){return;}$seen[$name]=true;
+            $context=$this->contexts[$name]??throw new \OutOfBoundsException('Module context is unavailable.');
+            $actions+=$context->registeredActions;
+            foreach($this->dependencies($name) as $dependency){$collect($dependency);}
+        };
+        $collect($module);return $actions;
     }
 
     public function health(): array

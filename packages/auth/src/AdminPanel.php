@@ -17,9 +17,7 @@ class AdminPanel
     public static function services(Corevia $app, array $definition): void
     {
         if ($app->container->has(AdminRepository::class)) { return; }
-        $path=ApplicationFiles::path($app->basePath,$definition['database']??'',true);
-        $db=SqlConnection::connect(['driver'=>'sqlite','database'=>$path]);
-        $db->execute('PRAGMA busy_timeout=5000');
+        $db=AdminConnections::open($app->basePath,$definition);
         $repository=$definition['repository']??AdminRepository::class;
         if($repository!==AdminRepository::class){ApplicationFiles::applicationClass($app->basePath,$repository);}
         $data=new $repository($db);
@@ -27,14 +25,13 @@ class AdminPanel
         $app->container->set(AdminRepository::class,$data);
         if(!$app->container->has(AuthService::class)){
             if(is_file($app->basePath.'/config/auth.php')){
-                $settings=require $app->basePath.'/config/auth.php';
+                $settings=\Corevia\Core\ConfigRepository::applicationFile($app->basePath,'auth.php');
                 $manager=$app->container->has(\Corevia\Persistence\DatabaseManager::class)?$app->container->get(\Corevia\Persistence\DatabaseManager::class):new \Corevia\Persistence\DatabaseManager($app->config->get('database',[]));
                 $store=AuthStores::configured($settings,$manager);
                 $mfa=($settings['mfa']??false)?new MfaService($store,SecretBox::fromFile($settings['key_file'])):null;
                 $auth=new AuthService($store,$settings['url'],$settings['registration']??false,mfa:$mfa,rememberTtl:$settings['remember_ttl']??2592000);
             }else{
-                $identity=ApplicationFiles::path($app->basePath,$definition['identity_database']??'',true);
-                $authDb=SqlConnection::connect(['driver'=>'sqlite','database'=>$identity]);$authDb->execute('PRAGMA busy_timeout=5000');
+                $authDb=AdminConnections::open($app->basePath,$definition,true);
                 $store=new SqlAuthStore($authDb,'cv_admin_auth');
                 $auth=new AuthService($store,getenv('APP_URL')?:'http://localhost:8081',false);
             }
@@ -43,7 +40,7 @@ class AdminPanel
         }
         if(!$app->container->has(IdentityStore::class)){throw new \LogicException('Admin requires an IdentityStore-compatible auth adapter.');}
         $roles=$data->roles();
-        $settings=is_file($app->basePath.'/config/auth.php')?require $app->basePath.'/config/auth.php':[];
+        $settings=is_file($app->basePath.'/config/auth.php')?\Corevia\Core\ConfigRepository::applicationFile($app->basePath,'auth.php'):[];
         foreach($settings['roles']??[] as $name=>$permissions){
             if(isset($roles[$name])&&$name!=='superadmin'){throw new \LogicException('Admin role conflicts with an existing application role.');}
             $roles[$name]??=$permissions;
@@ -213,7 +210,7 @@ class AdminPanel
             foreach($counts as $label=>$count){$html.='<article><h2>'.View::escape(str_replace('_',' ',$label)).'</h2><p>'.View::escape($count).'</p></article>';}
             $html.='</section><section><h2>Recent activity</h2><ul>';
             $canAudit=$this->app->container->get(Gate::class)->allows($this->context($request),'admin.audit.read');
-            foreach($canAudit?array_slice($this->data->events([])['data'],0,5):[] as $event){$html.='<li>'.View::escape($event['action'].' | '.gmdate('c',(int)$event['created'])).'</li>';}
+            foreach($canAudit?array_slice($this->data->events([])['data'],0,5):[] as $event){$html.='<li>'.View::escape($event['action'].' | '.$this->eventTime((int)$event['created'])).'</li>';}
             $html.='</ul><a href="/admin/audit">View audit log</a></section>';
             return $this->page($request,'Dashboard',$html);
         });
@@ -279,7 +276,7 @@ class AdminPanel
             $email=strtolower(trim($email));
             $active=$input['active']??$before['active']??true;
             $roles=$input['roles']??($request->method==='PATCH'?($before['roles']??[]):[]);
-            if(!is_string($name)||trim($name)===''||strlen($name)>320||preg_match('/[\x00-\x1f\x7f]/',$name)||strlen($email)>254||!filter_var($email,FILTER_VALIDATE_EMAIL)||!in_array($active,[true,false,0,1,'0','1'],true)||!is_array($roles)||!array_is_list($roles)||count(array_filter($roles,'is_string'))!==count($roles)||array_diff($roles,array_keys($this->data->roles()))){
+            if(!is_string($name)||preg_match('//u',$name)!==1||trim($name)===''||strlen($name)>320||preg_match('/[\x00-\x1f\x7f]/',$name)||strlen($email)>254||!filter_var($email,FILTER_VALIDATE_EMAIL)||!in_array($active,[true,false,0,1,'0','1'],true)||!is_array($roles)||!array_is_list($roles)||count(array_filter($roles,'is_string'))!==count($roles)||array_diff($roles,array_keys($this->data->roles()))){
                 throw new DataValidation(['user'=>['invalid_name_email_active_or_roles']]);
             }
             if($roles!==($before['roles']??[])){$this->allow($request,'admin.roles.write');}
@@ -324,7 +321,7 @@ class AdminPanel
             $actor=$this->allow($request,'admin.users.write')->user['id'];
             $this->data->locked(function()use($actor,$id):void {
                 $existing=$this->user($id);
-                if($this->app->container->has(AccountLifecycle::class)||(is_file($this->app->basePath.'/config/auth.php')&&((require $this->app->basePath.'/config/auth.php')['lifecycle_service']??null)!==null)||isset($this->store->state('user:'.$id)['lifecycle_deletion'])){throw new AuthFailure('LIFECYCLE_REQUIRED','Use the configured account lifecycle service to delete this account safely.',409);}
+                if($this->app->container->has(AccountLifecycle::class)||(is_file($this->app->basePath.'/config/auth.php')&&((\Corevia\Core\ConfigRepository::applicationFile($this->app->basePath,'auth.php'))['lifecycle_service']??null)!==null)||isset($this->store->state('user:'.$id)['lifecycle_deletion'])){throw new AuthFailure('LIFECYCLE_REQUIRED','Use the configured account lifecycle service to delete this account safely.',409);}
                 if($this->data->member($id)===null){$this->data->saveMember($existing,[],$existing['active']);}
                 $this->data->protect($actor,$id,[],false,true);
                 $user=$this->store->userById($id)??throw new AuthFailure('NOT_FOUND','Identity not found.',404);
@@ -358,7 +355,7 @@ class AdminPanel
             $actor=$this->allow($request,'admin.roles.write')->user['id'];$input=$this->input($request,['name','permissions']);
             $name=$id??$input['name']??'';
             if(is_file($this->app->basePath.'/config/auth.php')){
-                $legacy=require $this->app->basePath.'/config/auth.php';
+                $legacy=\Corevia\Core\ConfigRepository::applicationFile($this->app->basePath,'auth.php');
                 if(is_string($name)&&isset($legacy['roles'][$name])){throw new DataValidation(['name'=>['reserved_application_role']]);}
             }
             $permissions=$input['permissions']??[];
@@ -416,7 +413,7 @@ class AdminPanel
             if($request->method==='POST'){
                 $this->auth->confirm($request,$context);$input=$this->input($request,['name','current_password','password','password_confirmation','code']);
                 $name=$input['name']??$user['name'];
-                if(!is_string($name)||trim($name)===''||strlen($name)>320||preg_match('/[\x00-\x1f\x7f]/',$name)){throw new DataValidation(['name'=>['invalid']]);}
+                if(!is_string($name)||preg_match('//u',$name)!==1||trim($name)===''||strlen($name)>320||preg_match('/[\x00-\x1f\x7f]/',$name)){throw new DataValidation(['name'=>['invalid']]);}
                 $hash=($input['password']??'')===''?null:AuthService::passwordHash($input['password'],$input['password_confirmation']??null);
                 $result=$this->store->changeIdentity($user['id'],$user['auth_version'],static function(array &$row,array &$state)use($name,$hash):IdentityChange{$row['name']=trim($name);if($hash!==null){$row['password_hash']=$hash;}return new IdentityChange(null,true);});
                 $member=$this->data->member($user['id']);$this->data->saveMember($result['user'],$member['roles'],$member['active']);
@@ -434,8 +431,8 @@ class AdminPanel
         return $this->execute($request,function()use($request):Response{
             $this->allow($request,'admin.audit.read');$page=$this->data->events($request->attributes['query']??[]);
             if($this->api($request)){$data=$page['data'];unset($page['data']);return ApiResponse::data($data,200,$page);}
-            $html='<table><thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead><tbody>';
-            foreach($page['data'] as $row){$html.='<tr><td>'.View::escape(gmdate('c',(int)$row['created'])).'</td><td>'.View::escape($row['actor']).'</td><td>'.View::escape($row['action']).'</td><td>'.View::escape($row['target']).'</td></tr>';}
+            $html='<table><thead><tr><th>Time ('.View::escape($this->data->settings()['timezone']).')</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead><tbody>';
+            foreach($page['data'] as $row){$html.='<tr><td>'.View::escape($this->eventTime((int)$row['created'])).'</td><td>'.View::escape($row['actor']).'</td><td>'.View::escape($row['action']).'</td><td>'.View::escape($row['target']).'</td></tr>';}
             return $this->page($request,'Audit log',$html.'</tbody></table>'.$this->pagination('/admin/audit',$page,[]));
         });
     }
@@ -493,17 +490,27 @@ class AdminPanel
     {
         $name=$this->data->settings()['logo'];
         if(!is_string($name)||!preg_match('/^[a-f0-9]{32}\\.(png|jpg|webp)$/D',$name)){return new Response('',404);}
-        $path=ApplicationFiles::path($this->app->basePath,'storage/admin/branding/'.$name,true);
+        $path=ApplicationFiles::path($this->app->basePath,'storage/admin/branding/'.$name);
+        if(!is_file($path)){return new Response('',404);}
         $type=match(pathinfo($name,PATHINFO_EXTENSION)){'png'=>'image/png','jpg'=>'image/jpeg',default=>'image/webp'};
         return new Response((string)file_get_contents($path),200,['Content-Type'=>$type,'X-Content-Type-Options'=>'nosniff','Cache-Control'=>'public, max-age=300']);
+    }
+
+    private function eventTime(int $timestamp):string
+    {
+        return (new \DateTimeImmutable('@'.$timestamp))->setTimezone(new \DateTimeZone($this->data->settings()['timezone']))->format('Y-m-d H:i:s T');
     }
 
     public function stylesheet(): string
     {
         $s=$this->data->settings();$dark=$s['theme']==='dark';$primary=$s['primary'];
         $secondary=$s['secondary'];
+        $rgb=sscanf($primary,'#%02x%02x%02x');$luminance=0.0;
+        foreach([0.2126,0.7152,0.0722] as $index=>$weight){$channel=$rgb[$index]/255;$luminance+=$weight*($channel<=0.04045?$channel/12.92:(($channel+0.055)/1.055)**2.4);}
+        $foreground=(1.05/($luminance+0.05))>=(($luminance+0.05)/0.05)?'#ffffff':'#000000';
+        $link=$dark?'#5eead4':($luminance>0.183?'#075985':$primary);
         $bg=$dark?'#0f172a':($s['theme']==='blue'?'#eff6ff':'#f0fdfa');$surface=$dark?'#1e293b':'#ffffff';$text=$dark?'#f8fafc':'#183146';
-        $css=":root{--primary:$primary;--bg:$bg;--surface:$surface;--text:$text;--secondary:$secondary}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui}header,nav{padding:1rem;background:var(--primary);color:white}a{color:var(--primary)}nav a,header a{color:white;display:inline-block;padding:.5rem}main{padding:1.5rem;max-width:80rem;margin:auto}article,form,fieldset{padding:1rem;background:var(--surface);border-radius:.5rem}label{display:block;margin:.7rem 0}input,select,button{font:inherit;padding:.5rem;max-width:100%}button{cursor:pointer;background:var(--primary);color:white;border:1px solid}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid #94a3b8}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:1rem}:focus-visible{outline:3px solid #f59e0b}.skip{position:absolute;left:-9999px}.skip:focus{position:static}footer{padding:1rem;border-top:2px solid var(--secondary)}fieldset label{display:inline-block;margin:.4rem}input[type=checkbox]{width:auto}@media(max-width:700px){main{padding:.5rem}table{display:block;overflow:auto}}";
+        $css=":root{--primary:$primary;--bg:$bg;--surface:$surface;--text:$text;--secondary:$secondary;--on-primary:$foreground;--link:$link}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui}header,nav{padding:1rem;background:var(--primary);color:var(--on-primary)}a{color:var(--link)}nav a,header a{color:var(--on-primary);display:inline-block;padding:.5rem}main{padding:1.5rem;max-width:80rem;margin:auto}article,form,fieldset{padding:1rem;background:var(--surface);border-radius:.5rem}label{display:block;margin:.7rem 0}input,select,button{font:inherit;padding:.5rem;max-width:100%}button{cursor:pointer;background:var(--primary);color:var(--on-primary);border:1px solid}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid #94a3b8}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:1rem}:focus-visible{outline:3px solid #f59e0b}.skip{position:absolute;left:-9999px}.skip:focus{position:static}footer{padding:1rem;border-top:2px solid var(--secondary)}fieldset label{display:inline-block;margin:.4rem}input[type=checkbox]{width:auto}@media(max-width:700px){main{padding:.5rem}table{display:block;overflow:auto}}";
         if($s['layout']==='sidebar'){$css.="@media(min-width:900px){body{padding-left:15rem}body>nav{position:fixed;left:0;top:0;bottom:0;width:15rem}nav a{display:block}}";}
         if($dark){$css.='main a{color:#5eead4}';}
         return $css;

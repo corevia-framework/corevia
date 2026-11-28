@@ -14,6 +14,7 @@ final class FlowEngine
         private readonly Logger $logger,
         private readonly array $actions,
         private readonly ?ParallelExecutor $parallel = null,
+        private readonly array $flowActions = [],
     ) {
     }
 
@@ -22,15 +23,15 @@ final class FlowEngine
         if (!$state instanceof $flow->stateClass) {
             throw new \InvalidArgumentException('Invalid state type for ' . $flow->name);
         }
+        $validation=FlowValidator::inspect($flow,$this->allowed($flow->name),$this->parallel!==null);
         $run = [
             'run_id' => 'run_' . bin2hex(random_bytes(12)), 'flow_name' => $flow->name,
             'status' => 'running', 'started_at' => gmdate('c'), 'finished_at' => null,
             'trace_id' => $traceId ?? bin2hex(random_bytes(16)), 'request_id' => $requestId ?? bin2hex(random_bytes(12)),
             'input_hash' => hash('sha256', json_encode($state, JSON_THROW_ON_ERROR)),
             'state' => $state->jsonSerialize(), 'steps' => [], 'error' => null,
-            'definition_hash' => $this->fingerprint($flow), 'next_step' => 0, 'timeline' => [], 'compensations' => [],
+            'definition_hash' => $validation['valid']?$this->fingerprint($flow):hash('sha256','invalid:'.$flow->name), 'next_step' => 0, 'timeline' => [], 'compensations' => [],
         ];
-        $validation=FlowValidator::inspect($flow,$this->actions,$this->parallel!==null);
         if(!$validation['valid']){
             $first=$validation['errors'][0];$run['status']='failed';$run['finished_at']=gmdate('c');
             $run['error']=['code'=>$first['code'],'message'=>$first['message'],'retryable'=>false];
@@ -46,10 +47,45 @@ final class FlowEngine
         return $run['status']==='failed'?new FlowResult($run):$this->advance($flow, $state, $run);
     }
 
+    private function allowed(string $flow):array{return $this->flowActions[$flow]??$this->actions;}
+
     private function advance(Flow $flow, State $state, array $run): FlowResult
     {
         foreach ($flow->steps as $index => $step) {
             if ($index < $run['next_step']) { continue; }
+            $merge=null;
+            foreach($run['decisions']??[] as $branchIndex=>$decision){
+                $control=$flow->controls[$branchIndex];$early=min(FlowGraph::target($flow,$control['yes']),FlowGraph::target($flow,$control['no']));
+                $late=max(FlowGraph::target($flow,$control['yes']),FlowGraph::target($flow,$control['no']));
+                $join=FlowGraph::target($flow,$control['merge']);
+                if($index===$late&&$late<$join&&FlowGraph::target($flow,$decision['target'])===$early){$merge=$join;break;}
+            }
+            if($merge!==null){
+                $this->skipRange($flow,$run,$index,$merge);$run['next_step']=$merge;$this->store->save($run);continue;
+            }
+            if(isset($flow->controls[$index])){
+                $control=$flow->controls[$index];$started=hrtime(true);
+                try{
+                    if($control['kind']==='branch'){
+                        if(!isset($run['decisions'][$index])){
+                            $candidate=new ($flow->stateClass)(json_decode(json_encode($state,JSON_THROW_ON_ERROR),true,512,JSON_THROW_ON_ERROR));
+                            $choice=($step->condition)($candidate);
+                            if(!is_bool($choice)){throw new \UnexpectedValueException('Branch predicates return boolean values.');}
+                            $run['decisions'][$index]=['value'=>$choice,'target'=>$control[$choice?'yes':'no'],'merge'=>$control['merge']];
+                        }
+                        $target=FlowGraph::target($flow,$run['decisions'][$index]['target']);
+                    }else{$target=$control['kind']==='end'?count($flow->steps):FlowGraph::target($flow,$control['target']);}
+                    $run['steps'][$index]=['action'=>$step->action,'status'=>'completed','critical'=>true,'attempts'=>0,'duration_ms'=>(hrtime(true)-$started)/1e6,'error'=>null,'target'=>$target];
+                    $run['next_step']=$target;$this->skipRange($flow,$run,$index+1,$target);
+                    $run['timeline'][]=['type'=>$control['kind'],'step'=>$index,'target'=>$target,'at'=>gmdate('c')];
+                    $this->store->save($run);continue;
+                }catch(\Throwable $exception){
+                    $this->logger->log('error','Flow control failed',['run_id'=>$run['run_id'],'exception'=>$exception::class]);
+                    $run['status']='failed';$run['error']=['code'=>'CONDITION_EXCEPTION','message'=>'Flow condition failed.','retryable'=>false];
+                    $run['steps'][$index]=['action'=>$step->action,'status'=>'failed','critical'=>true,'attempts'=>0,'duration_ms'=>(hrtime(true)-$started)/1e6,'error'=>$run['error']];
+                    $run['next_step']=$index+1;break;
+                }
+            }
             if ($step->checkpoint !== null) {
                 $run['status'] = 'paused';
                 $run['checkpoint'] = ['name' => $step->checkpoint, 'event' => $step->waitEvent];
@@ -94,9 +130,19 @@ final class FlowEngine
         return new FlowResult($run);
     }
 
+    private function skipRange(Flow $flow,array &$run,int $from,int $until):void
+    {
+        for($index=$from;$index<$until;$index++){
+            if(isset($run['steps'][$index])){continue;}
+            $run['steps'][$index]=['action'=>$flow->steps[$index]->action,'status'=>'skipped','critical'=>$flow->steps[$index]->isCritical,'attempts'=>0,'duration_ms'=>0,'error'=>null];
+        }
+        ksort($run['steps'],SORT_NUMERIC);
+    }
+
     /** Resume only through an authorized application boundary; approvals are never automatic. */
     public function resume(Flow $flow, string $runId, ?string $event = null): FlowResult
     {
+        if(!FlowValidator::inspect($flow,$this->allowed($flow->name),$this->parallel!==null)['valid']){throw new \DomainException('FLOW_INVALID');}
         if (!$this->store->lock($runId)) { throw new \DomainException('RUN_BUSY'); }
         try {
             $run = $this->store->get($runId) ?? throw new \OutOfBoundsException('Run not found.');
@@ -115,7 +161,9 @@ final class FlowEngine
     {
         $steps = [];
         foreach ($flow->steps as $step) { $values = get_object_vars($step); $values['condition'] = $step->condition !== null; $steps[] = $values; }
-        return hash('sha256', json_encode([$flow->name, $flow->stateClass, $steps], JSON_THROW_ON_ERROR));
+        $definition=[$flow->name,$flow->stateClass,$steps];
+        if($flow->controls!==[]||$flow->labels!==[]){$definition[]=FlowGraph::identity($flow);}
+        return hash('sha256', json_encode($definition, JSON_THROW_ON_ERROR));
     }
 
     private function compensate(Flow $flow, array $run): array
@@ -159,9 +207,10 @@ final class FlowEngine
 
     private function execute(Step $step, State $state, array $run): array
     {
-        $entry = $this->actions[$step->action] ?? null;
+        $actions=$this->allowed($run['flow_name']);
+        $entry = $actions[$step->action] ?? null;
         if ($entry === null) {
-            foreach ($this->actions as $registered) {
+            foreach ($actions as $registered) {
                 if ($registered['class'] === $step->action) {
                     $entry = $registered;
                     break;
@@ -231,7 +280,7 @@ final class FlowEngine
             }
             if (($run['compensations'] ?? []) !== []) { throw new \DomainException('Cannot retry a compensated run.'); }
             if (($run['definition_hash']??null)!==$this->fingerprint($flow)){throw new \DomainException('FLOW_DEFINITION_CHANGED');}
-            if (!FlowValidator::inspect($flow,$this->actions,$this->parallel!==null)['valid']){throw new \DomainException('FLOW_INVALID');}
+            if (!FlowValidator::inspect($flow,$this->allowed($flow->name),$this->parallel!==null)['valid']){throw new \DomainException('FLOW_INVALID');}
             [$record, $state] = $this->execute($step, new ($flow->stateClass)($run['state']), $run);
             $record['attempts'] += $run['steps'][$index]['attempts'];
             $run['steps'][$index] = $record;

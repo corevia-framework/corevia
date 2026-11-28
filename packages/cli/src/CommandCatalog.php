@@ -13,7 +13,7 @@ final class CommandCatalog
     public static function entries(string $base): array
     {
         $names = explode(' ', 'about help list serve routes modules doctor test upgrade:check update:check config:cache cache:clear flow:list flow:run flow:show flow:inspect flow:retry flow:resume realtime:start realtime:stop worker:start worker:dispatch app:new app:upgrade app:graph app:compile app:verify app:inspect extension:check starter:auth starter:ai starter:upgrade hosting:prepare hosting:check deploy:check release:check openapi:export contract:compile db:status db:check db:migrate migration:status migration:up migration:down auth:migrate auth:outbox auth:roles mail:work mail:status mail:migrate coordination:migrate queue:status queue:dispatch queue:work');
-        $names = [...$names, 'profile:list', 'profile:show', 'route:list', 'test:app', 'seed:run', 'admin:install', 'starter:admin', 'admin:status', 'flow:validate'];
+        $names = [...$names, 'profile:list', 'profile:show', 'route:list', 'test:app', 'seed:run', 'admin:install', 'starter:admin', 'admin:status', 'flow:validate', 'queue:failed', 'queue:show', 'queue:retry', 'queue:cancel'];
         foreach (['module','action','flow','event','migration','controller','model','view','layout','request','middleware','route','service','job','command','test','seeder','factory','policy','resource','component','crud'] as $kind) { $names[] = 'make:' . $kind; }
         $result = [];
         foreach ([...$names, ...array_keys(self::ALIASES)] as $name) {
@@ -58,7 +58,7 @@ final class CommandCatalog
     private static function arguments(string $name): array
     {
         $name = self::ALIASES[$name] ?? $name;
-        if (str_starts_with($name, 'make:') || in_array($name, ['flow:run','flow:show','flow:inspect','flow:resume','worker:dispatch','app:new','extension:check','contract:compile'], true)) {
+        if (str_starts_with($name, 'make:') || in_array($name, ['flow:run','flow:show','flow:inspect','flow:resume','worker:dispatch','queue:dispatch','queue:show','queue:retry','queue:cancel','app:new','extension:check','contract:compile'], true)) {
             return ['min'=>1,'max'=>1];
         }
         return match ($name) {
@@ -98,7 +98,7 @@ final class CommandCatalog
         }
         $values = match ($name) {
             'serve','realtime:start'=>['host','port'],
-            'admin:install','starter:admin'=>['stack','layout','theme','primary-color','secondary-color','credentials-file'],
+            'admin:install','starter:admin'=>['stack','connection','layout','theme','primary-color','secondary-color','credentials-file'],
             'route:list'=>['method','module','name','path'],
             'doctor'=>['port'],
             'flow:run'=>['input','key'],
@@ -119,7 +119,8 @@ final class CommandCatalog
             'auth:roles'=>['email','set','tenant'],
             'mail:work'=>['max'],
             'queue:dispatch'=>['input'],
-            'queue:work'=>['max','budget-ms'],
+            'queue:work'=>['max','budget-ms','lease','job-budget-ms'],
+            'queue:failed'=>['limit'],
             default=>[],
         };
         $flags = match ($name) {

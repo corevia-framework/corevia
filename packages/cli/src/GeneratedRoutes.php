@@ -2,27 +2,21 @@
 
 declare(strict_types=1);
 
-namespace Corevia\Http;
+namespace Corevia\Cli;
 
-use Corevia\Auth\{AuthService, SessionMiddleware};
+use Corevia\Auth\{AuthService, SessionMiddleware,ResourceController};
+use Corevia\Http\{Router,RouteProvider,Middleware,View,Response,ResourceMode,Csrf,ResourceFlash};
 use Corevia\Core\{ApplicationFiles, Corevia};
 use Corevia\Persistence\{DatabaseManager, SqlConnection};
 
-final class GeneratedRoutes
+final class GeneratedRoutes implements RouteProvider
 {
     public static function register(Corevia $app, Router $router): void
     {
         if (!is_file($app->basePath . '/config/scaffolds.json')) { return; }
         $manifest = ApplicationFiles::manifest($app->basePath);
         if ($manifest['routes'] === []) { return; }
-        if (!$app->container->has(SqlConnection::class)) {
-            $app->container->bind(SqlConnection::class, static function() use($app):SqlConnection {
-                $settings = $app->config->get('database', []);
-                $name = $settings['default'] ?? 'sqlite';
-                if (($settings['connections'][$name]['driver'] ?? '') === 'json') { $name = 'sqlite'; }
-                return (new DatabaseManager($settings))->sql($name);
-            });
-        }
+        \Corevia\Persistence\GeneratedData::bind($app);
         // Bind shared admin authentication before registering any generated resource route.
         foreach ($manifest['routes'] as $reference) {
             if (!is_array($reference)) { throw new \InvalidArgumentException('Invalid generated route reference.'); }

@@ -10,7 +10,7 @@ class ResourceSerializer
 
     public static function sensitive(string $name): bool
     {
-        return in_array($name, ['owner_id','tenant_id'], true) || preg_match('/password|secret|credential|(?:access|refresh|api|auth)_?token|(?:^|_)(?:token|csrf|authorization|cookie|api_key|private_key|signing_key|session_digest|auth_version)(?:$|_)/i', $name) === 1;
+        return in_array($name, ['owner_id','tenant_id'], true) || preg_match('/password|secret|credential|(?:access|refresh|api|auth)_?token|(?:^|_)(?:token|csrf|authorization|cookie|(?:api|private|signing)_?key|session_?digest|auth_?version)(?:$|_)/i', $name) === 1;
     }
 
     public static function make(array $record, array $fields = []): array

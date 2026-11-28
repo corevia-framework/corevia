@@ -148,11 +148,23 @@ final class Router
 
     public function resourceApiPrefix(string $path): void { $this->resourceApiPrefixes[] = rtrim($path,'/'); }
 
+    private ?\Throwable $providerError = null;
+
     private function loadGenerated(): void
     {
-        if (!$this->generatedLoaded) {
-            $this->generatedLoaded = true;
-            GeneratedRoutes::register($this->app, $this);
+        if($this->providerError!==null){throw $this->providerError;}
+        if($this->generatedLoaded){return;}
+        $this->generatedLoaded=true;
+        if(!is_file($this->app->basePath.'/config/scaffolds.json')){return;}
+        $before=$this->routes;$prefixes=$this->resourceApiPrefixes;
+        try{
+            $provider=\Corevia\Core\ApplicationFiles::manifest($this->app->basePath)['route_provider'];
+            if($provider===null){return;}
+            if(str_starts_with($provider,'App'.'\\')){\Corevia\Core\ApplicationFiles::applicationClass($this->app->basePath,$provider);}
+            if(!is_subclass_of($provider,RouteProvider::class)){throw new \InvalidArgumentException('Configured provider must implement the HTTP RouteProvider port.');}
+            $provider::register($this->app,$this);
+        }catch(\Throwable $error){
+            $this->routes=$before;$this->resourceApiPrefixes=$prefixes;$this->providerError=$error;throw $error;
         }
     }
 

@@ -90,6 +90,7 @@ jobs:
       - run: python tests/v4/phase-b.py
       - run: python tests/v402/p0.py
       - run: python tests/v402/mvc.py
+      - run: python tests/v402/queue.py
       - run: python tests/v402/admin.py
       - run: python tests/v402/upgrades.py
       - run: php -n tests/v4/features.php

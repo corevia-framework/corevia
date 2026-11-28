@@ -47,11 +47,15 @@ final class ApplicationFiles
     {
         $path = self::path($base, 'config/scaffolds.json');
         if (!is_file($path)) {
-            return ['format' => 1, 'modules' => [], 'routes' => [], 'commands' => [], 'jobs' => [], 'seeders' => [], 'tests' => [], 'models' => []];
+            return ['format' => 1, 'route_provider'=>null, 'modules' => [], 'routes' => [], 'commands' => [], 'jobs' => [], 'seeders' => [], 'tests' => [], 'models' => []];
         }
         $data = self::json($path);
-        if (($data['format'] ?? null) !== 1 || array_diff(array_keys($data), ['format','modules','routes','commands','jobs','seeders','tests','models'])) {
+        if (($data['format'] ?? null) !== 1 || array_diff(array_keys($data), ['format','route_provider','modules','routes','commands','jobs','seeders','tests','models'])) {
             throw new \InvalidArgumentException('Unsupported application scaffolding manifest.');
+        }
+        $data['route_provider']??=null;
+        if($data['route_provider']!==null&&(!is_string($data['route_provider'])||strlen($data['route_provider'])>255||!preg_match('/^(?:Corevia|App)\\\\(?:[A-Z][A-Za-z0-9]*\\\\)*[A-Z][A-Za-z0-9]*$/D',$data['route_provider']))){
+            throw new \InvalidArgumentException('Declare a named route-provider class.');
         }
         foreach (['modules','routes','commands','jobs','seeders','tests','models'] as $key) {
             if (!is_array($data[$key] ?? [])) {

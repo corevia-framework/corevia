@@ -74,8 +74,7 @@ final class MvcGenerator
             if(!isset($options['no-routes'])){$this->route($this->slug, true, $web, isset($options['api']));}
         } else { $this->individual($kind, $name); }
         $verify = in_array($kind,['crud','route'],true) ? function(): void {
-            $bootstrap = require $this->basePath.'/config/runtime.php';
-            $runtime = $bootstrap($this->basePath);
+            $runtime=(new Console($this->basePath))->bootstrap();
             try {
                 $routes = $runtime['router']->routes();
                 if ($this->scope['module'] !== null) {
@@ -121,7 +120,7 @@ final class MvcGenerator
                     $this->source('Controllers',$name,"final class $name\n{\n    public function __invoke(\\Corevia\\Http\\Request \$request): \\Corevia\\Http\\Response\n    {\n        return \\Corevia\\Http\\ApiResponse::data(['method'=>\$request->method,'path'=>\$request->path]);\n    }\n}");
                     return;
                 }
-                $this->source('Controllers',$name,"final class $name extends \\Corevia\\Http\\ResourceController\n{\n".
+                $this->source('Controllers',$name,"final class $name extends \\Corevia\\Auth\\ResourceController\n{\n".
                     "    public const MODEL = \\".$this->class('Models',$this->model)."::class;\n".
                     "    public const REQUEST = \\".$this->class('Requests','Store'.$this->model.'Request')."::class;\n".
                     "    public const POLICY = \\".$this->class('Policies',$this->model.'Policy')."::class;\n".
@@ -133,13 +132,13 @@ final class MvcGenerator
                 $modelPath=$this->path('Models',$this->model);
                 $hasModel=is_file($this->basePath.'/'.$modelPath)||$this->generator->changes()->contains($modelPath);
                 if(!$hasModel){
-                    $this->source('Requests',$name,"final class $name extends \\Corevia\\Http\\FormRequest {}");
+                    $this->source('Requests',$name,"final class $name extends \\Corevia\\Auth\\FormRequest {}");
                     return;
                 }
-                $this->source('Requests',$name,"final class $name extends \\Corevia\\Http\\FormRequest\n{\n    public const MODEL = \\".$this->class('Models',$this->model)."::class;\n}");
+                $this->source('Requests',$name,"final class $name extends \\Corevia\\Auth\\FormRequest\n{\n    public const MODEL = \\".$this->class('Models',$this->model)."::class;\n}");
                 return;
             case 'policy':
-                $this->source('Policies',$name,"final class $name extends \\Corevia\\Http\\ResourcePolicy {}");
+                $this->source('Policies',$name,"final class $name extends \\Corevia\\Auth\\ResourcePolicy {}");
                 return;
             case 'resource':
                 $this->source('Resources',$name,"final class $name extends \\Corevia\\Http\\ResourceSerializer\n{\n    public const VISIBLE = ".var_export(['id',...array_keys($this->fields),...(isset($this->options['timestamps'])?['created_at','updated_at']:[])],true).";\n}");
@@ -149,7 +148,7 @@ final class MvcGenerator
                 $this->source('Services',$name,"final readonly class $name\n{\n    public function __construct(private \\$class \$model) {}\n    public function find(int \$id): ?array { return \$this->model->find(\$id); }\n    public function create(array \$data): array { return \$this->model->create(\$data); }\n    public function update(int \$id, array \$data): ?array { return \$this->model->update(\$id,\$data); }\n    public function delete(int \$id): bool { return \$this->model->delete(\$id); }\n    public function paginate(array \$query = []): array { return \$this->model->paginate(\$query); }\n}");
                 return;
             case 'middleware':
-                $this->source('Middleware',$name,"final readonly class $name implements \\Corevia\\Http\\Middleware\n{\n    public function __construct(private \\Corevia\\Http\\ResourcePolicy \$policy) {}\n    public function process(\\Corevia\\Http\\Request \$request, callable \$next): \\Corevia\\Http\\Response\n    {\n        if (!\$this->policy->allows(\$request,'write')) { return \\Corevia\\Http\\ApiResponse::error('FORBIDDEN','Permission required.',403); }\n        return \$next(\$request);\n    }\n}");
+                $this->source('Middleware',$name,"final readonly class $name implements \\Corevia\\Http\\Middleware\n{\n    public function __construct(private \\Corevia\\Auth\\ResourcePolicy \$policy) {}\n    public function process(\\Corevia\\Http\\Request \$request, callable \$next): \\Corevia\\Http\\Response\n    {\n        if (!\$this->policy->allows(\$request,'write')) { return \\Corevia\\Http\\ApiResponse::error('FORBIDDEN','Permission required.',403); }\n        return \$next(\$request);\n    }\n}");
                 return;
             case 'command':
                 $command=($this->scope['module']===null?'':strtolower($this->scope['module']).':').str_replace('_',':',ScaffoldGenerator::snake($name));
@@ -158,7 +157,7 @@ final class MvcGenerator
                 $this->generator->declare('commands',$command,['class'=>$this->class('Commands',$name),'description'=>'Inspect validated command input.','arguments'=>['min'=>0,'max'=>1],'options'=>['limit'=>'value']]);
                 return;
             case 'job':
-                $this->source('Jobs',$name,"final class $name\n{\n    public function __invoke(array \$input): array\n    {\n        // Pure deterministic transformation; external effects need their own operation key.\n        ksort(\$input);\n        return ['digest'=>hash('sha256',json_encode(\$input,JSON_THROW_ON_ERROR)),'input'=>\$input];\n    }\n}");
+                $this->source('Jobs',$name,"final class $name\n{\n    public function __invoke(array \$input, ?\\Corevia\\Core\\JobClaim \$claim = null, ?\\Corevia\\Core\\ExecutionScope \$scope = null, ?\\Corevia\\Core\\JobControl \$control = null): array\n    {\n        \$control?->checkpoint();\n        // Pure deterministic transformation; external effects need their own operation key.\n        ksort(\$input);\n        return ['digest'=>hash('sha256',json_encode(\$input,JSON_THROW_ON_ERROR)),'input'=>\$input];\n    }\n}");
                 $this->generator->declare('jobs',$this->key($name),['class'=>$this->class('Jobs',$name),'module'=>$this->scope['module'],'idempotent'=>true]);
                 return;
             case 'factory':

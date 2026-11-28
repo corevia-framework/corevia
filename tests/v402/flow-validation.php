@@ -41,4 +41,18 @@ $flow->step('work');
 try{$app->retry($run->run['run_id'],0);throw new \RuntimeException('Changed definition was retried.');}
 catch(\DomainException $error){check($error->getMessage()==='FLOW_DEFINITION_CHANGED');}
 check(Work::$calls===0);$app->shutdown();
+
+final class PeerAction implements Action {
+    public static int $calls=0;
+    public function handle(State $state,ExecutionContext $context):State{self::$calls++;return $state;}
+}
+final class Peer implements Module {
+    public function name():string{return 'peer';}
+    public function dependencies():array{return [];}
+    public function register(ModuleContext $context):void{$context->actions(['peer.work'=>PeerAction::class]);}
+}
+$flow=Flow::define('owner')->step('work');$app=Corevia::create(__DIR__,logger:new Quiet());$app->modules([new Fixture($flow),new Peer()]);$app->boot();
+$flow->step('peer.work');$result=$app->run('owner',[]);
+check($result->status()==='failed'&&PeerAction::$calls===0&&Work::$calls===0);
+check(!$app->flowDiagnostics('owner')['valid']);$app->shutdown();
 echo "PASS declaration diagnostics reject unresolved actions and illegal policies before effects, and fence changed retry definitions\n";

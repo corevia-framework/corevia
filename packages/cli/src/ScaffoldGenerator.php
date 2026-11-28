@@ -30,6 +30,7 @@ final class ScaffoldGenerator
     public function declare(string $section, string $key, array $value): void { if(isset($this->manifest[$section][$key])){throw new \LogicException('Duplicate application declaration: '.$key);} $this->manifest[$section][$key] = $value; }
     public function finish(bool $preview = false, ?callable $verify = null): array
     {
+        if($this->manifest['routes']!==[]&&$this->manifest['route_provider']===null){$this->manifest['route_provider']=GeneratedRoutes::class;}
         $this->plan->json('config/scaffolds.json', $this->manifest);
         return $this->plan->apply($preview, $verify);
     }

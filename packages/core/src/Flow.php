@@ -8,6 +8,8 @@ final class Flow
 {
     /** @var list<Step> */
     public array $steps = [];
+    public array $labels = [];
+    public array $controls = [];
 
     private function __construct(public readonly string $name, public readonly string $stateClass)
     {
@@ -25,6 +27,31 @@ final class Flow
     {
         $this->steps[] = new Step($action);
         return $this;
+    }
+
+    public function label(string $name): self
+    {
+        if(!preg_match('/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/D',$name)||isset($this->labels[$name])){throw new \InvalidArgumentException('Use a unique bounded flow label.');}
+        $this->labels[$name]=count($this->steps);return $this;
+    }
+
+    /** Predicate must be pure; branch selection is persisted before executing its body. */
+    public function branch(string $name,callable $condition,string $yes,string $no,string $merge='@end',string $version='1'): self
+    {
+        if(!preg_match('/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/D',$name)||!preg_match('/^[A-Za-z0-9_.-]{1,64}$/D',$version)){throw new \InvalidArgumentException('Use bounded branch names and versions.');}
+        foreach($this->controls as $control){if(($control['name']??null)===$name){throw new \InvalidArgumentException('Duplicate branch name.');}}
+        $index=count($this->steps);$step=new Step('@branch');$step->condition=\Closure::fromCallable($condition);$this->steps[]=$step;
+        $this->controls[$index]=['kind'=>'branch','name'=>$name,'yes'=>$yes,'no'=>$no,'merge'=>$merge,'version'=>$version];return $this;
+    }
+
+    public function jump(string $target): self
+    {
+        $index=count($this->steps);$this->steps[]=new Step('@jump');$this->controls[$index]=['kind'=>'jump','target'=>$target];return $this;
+    }
+
+    public function end(): self
+    {
+        $index=count($this->steps);$this->steps[]=new Step('@end');$this->controls[$index]=['kind'=>'end'];return $this;
     }
 
     private function current(): Step

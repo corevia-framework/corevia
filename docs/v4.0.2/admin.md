@@ -8,7 +8,7 @@ rather than installing a nonfunctional dashboard.
 
 ## Install
 
-On a fresh eligible web application with PHP 8.2+ and pdo_sqlite:
+On a fresh eligible web application with PHP 8.2+ and the selected PDO driver:
 
 ~~~sh
 php corevia admin:install
@@ -62,12 +62,21 @@ not during Composer installation or an HTTP request.
 - storage/admin/identity.sqlite: fresh-app identities using existing SqlAuthStore.
 - storage/admin-installation.json: private installation stage and owned-file hashes.
 
+SQLite files are used only in private-file mode. With a configured MySQL/PostgreSQL connection,
+metadata and fresh admin identities live in that database, using the existing SQL auth store.
+Migrations contain explicit DDL for all three drivers. Pre-existing unowned admin tables are
+refused; back up an existing application database before an explicit install. Live external
+SQL acceptance is recorded separately from local SQLite results.
+
 Storage is private and excluded from source distributions. Do not deploy storage under
 a public document root. Preserve it across deployments and back it up with the rest of
 your private application state.
 
-Admin metadata uses a dedicated SQLite connection. Existing application database URLs,
-credentials and driver configuration are preserved. Existing SQL, JSON and snapshot
+Admin metadata uses a dedicated connection. A JSON/NoSQL-default or SQLite app uses private
+SQLite files by default; configured MySQL/PostgreSQL defaults are selected without copying
+or editing credentials. --connection=NAME selects a configured SQL connection explicitly.
+SQLite metadata and identities use separate files; MySQL/PostgreSQL use separate PDO connections.
+Existing application database URLs, credentials and driver configuration are preserved. Existing SQL, JSON and snapshot
 identity adapters are reused through their normal APIs. The built-in adapters implement
 the optional IdentityDirectory port so user management can show existing application
 accounts without reading auth internals from the admin layer. A custom adapter must

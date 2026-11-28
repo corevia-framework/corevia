@@ -173,14 +173,17 @@ final class Corevia
                 $this->events->on($event, $handler);
             }
         }
-        $this->engine = new FlowEngine(new ActionRunner($this->container), $this->store, $this->events, $this->logger, $this->actions, $this->container->has(ParallelExecutor::class) ? $this->container->get(ParallelExecutor::class) : null);
+        foreach($this->registry->contexts() as $context){
+            foreach($context->registeredFlows as $name=>$flow){$this->flowActions[$name]=array_intersect_key($this->actions,$this->registry->actionDeclarations($context->module));}
+        }
+        $this->engine = new FlowEngine(new ActionRunner($this->container), $this->store, $this->events, $this->logger, $this->actions, $this->container->has(ParallelExecutor::class) ? $this->container->get(ParallelExecutor::class) : null,$this->flowActions);
     }
 
     public function flowDiagnostics(?string $name=null): array
     {
         $reports=[];
         foreach ($name===null?$this->flows:[$name=>$this->flow($name)] as $flow) {
-            $reports[$flow->name]=FlowValidator::inspect($flow,$this->actions,$this->container->has(ParallelExecutor::class));
+            $reports[$flow->name]=FlowValidator::inspect($flow,$this->flowActions[$flow->name]??$this->actions,$this->container->has(ParallelExecutor::class));
             foreach($this->registry->contexts() as $context){
                 if(($context->registeredFlows[$flow->name]??null)!==$flow){continue;}
                 $reports[$flow->name]['owner']=$context->module;
@@ -191,6 +194,8 @@ final class Corevia
         }
         return ['valid'=>!in_array(false,array_column($reports,'valid'),true),'flows'=>$reports];
     }
+
+    private array $flowActions = [];
 
     public function flows(): array
     {

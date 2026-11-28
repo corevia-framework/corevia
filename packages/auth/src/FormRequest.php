@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Corevia\Http;
+namespace Corevia\Auth;
 
+use Corevia\Http\{Request,RequestValidator,ApiProblem};
 use Corevia\Persistence\{DataModel, DataValidation};
 
 class FormRequest

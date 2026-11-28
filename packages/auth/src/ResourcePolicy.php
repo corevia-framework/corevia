@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Corevia\Http;
+namespace Corevia\Auth;
 
 use Corevia\Auth\{AuthContext, AuthService, Gate, ResourceIdentity};
+use Corevia\Http\Request;
 use Corevia\Core\{Corevia, TenantScope};
 
 class ResourcePolicy
