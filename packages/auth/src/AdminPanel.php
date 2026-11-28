@@ -388,7 +388,13 @@ class AdminPanel
         return $this->execute($request,function()use($request):Response{
             $write=!in_array($request->method,['GET','HEAD'],true);$actor=$this->allow($request,$write?'admin.settings.write':'admin.settings.read')->user['id'];
             if($write){
-                $input=$this->input($request,['app_name','theme','layout','primary','secondary','timezone','contact_email','seo_description','sender_name','sender_email']);
+                $input=$this->input($request,['app_name','theme','layout','primary','secondary','timezone','contact_email','seo_description','sender_name','sender_email','apply_theme']);
+                if(array_key_exists('apply_theme',$input)){
+                    if(!in_array($input['apply_theme'],['1',true,1],true)){throw new DataValidation(['apply_theme'=>['invalid']]);}
+                    unset($input['apply_theme']);$theme=$input['theme']??$this->data->settings()['theme'];
+                    if(!is_string($theme)||!in_array($theme,AdminThemes::names(),true)){throw new DataValidation(['theme'=>['invalid']]);}
+                    $palette=AdminThemes::palette($theme);$input['primary']=$palette['primary'];$input['secondary']=$palette['secondary'];
+                }
                 $this->data->locked(function()use($actor,$input):void{$this->data->saveSettings($input);$this->data->audit($actor,'settings.update','application');});
                 if(!$this->api($request)){return $this->redirect($request,'/admin/settings');}
             }
@@ -402,8 +408,8 @@ class AdminPanel
     {
         $html='<form method="post" action="/admin/settings">'.$this->csrf($request);
         foreach(['app_name'=>'Application name','timezone'=>'Timezone','contact_email'=>'Contact email','seo_description'=>'SEO description','sender_name'=>'Mail sender display name','sender_email'=>'Mail sender address'] as $key=>$label){$html.=$this->field($key,$label,$settings[$key]??'');}
-        return $html.$this->select('theme','Theme',['teal','blue','dark'],$settings['theme']??'teal').$this->select('layout','Navigation',['sidebar','topnav'],$settings['layout']??'sidebar')
-            .$this->field('primary','Primary color',$settings['primary']??'#0f766e','color').$this->field('secondary','Secondary color',$settings['secondary']??'#263238','color').'<p>SMTP credentials belong in private environment variables.</p><button>Save settings</button></form><form method="post" action="/admin/settings/logo" enctype="multipart/form-data">'.$this->csrf($request).'<label>Logo (PNG/JPEG/WebP, 32KiB, 1024px maximum)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label><button>Upload logo</button></form>';
+        return $html.$this->select('theme','Theme',AdminThemes::names(),$settings['theme']??'teal').$this->select('layout','Navigation',['sidebar','topnav'],$settings['layout']??'sidebar')
+            .$this->field('primary','Primary color',$settings['primary']??'#0f766e','color').$this->field('secondary','Secondary color',$settings['secondary']??'#263238','color').'<p>Apply preset loads the selected theme colors. Save settings preserves your custom colors.</p><p>SMTP credentials belong in private environment variables.</p><button>Save settings</button><button name="apply_theme" value="1">Apply preset</button></form><form method="post" action="/admin/settings/logo" enctype="multipart/form-data">'.$this->csrf($request).'<label>Logo (PNG/JPEG/WebP, 32KiB, 1024px maximum)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label><button>Upload logo</button></form>';
     }
 
     public function profile(Request $request): Response
@@ -503,16 +509,15 @@ class AdminPanel
 
     public function stylesheet(): string
     {
-        $s=$this->data->settings();$dark=$s['theme']==='dark';$primary=$s['primary'];
+        $s=$this->data->settings();$palette=AdminThemes::palette($s['theme']);$dark=$palette['dark'];$primary=$s['primary'];
         $secondary=$s['secondary'];
         $rgb=sscanf($primary,'#%02x%02x%02x');$luminance=0.0;
         foreach([0.2126,0.7152,0.0722] as $index=>$weight){$channel=$rgb[$index]/255;$luminance+=$weight*($channel<=0.04045?$channel/12.92:(($channel+0.055)/1.055)**2.4);}
         $foreground=(1.05/($luminance+0.05))>=(($luminance+0.05)/0.05)?'#ffffff':'#000000';
-        $link=$dark?'#5eead4':($luminance>0.183?'#075985':$primary);
-        $bg=$dark?'#0f172a':($s['theme']==='blue'?'#eff6ff':'#f0fdfa');$surface=$dark?'#1e293b':'#ffffff';$text=$dark?'#f8fafc':'#183146';
-        $css=":root{--primary:$primary;--bg:$bg;--surface:$surface;--text:$text;--secondary:$secondary;--on-primary:$foreground;--link:$link}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui}header,nav{padding:1rem;background:var(--primary);color:var(--on-primary)}a{color:var(--link)}nav a,header a{color:var(--on-primary);display:inline-block;padding:.5rem}main{padding:1.5rem;max-width:80rem;margin:auto}article,form,fieldset{padding:1rem;background:var(--surface);border-radius:.5rem}label{display:block;margin:.7rem 0}input,select,button{font:inherit;padding:.5rem;max-width:100%}button{cursor:pointer;background:var(--primary);color:var(--on-primary);border:1px solid}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid #94a3b8}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:1rem}:focus-visible{outline:3px solid #f59e0b}.skip{position:absolute;left:-9999px}.skip:focus{position:static}footer{padding:1rem;border-top:2px solid var(--secondary)}fieldset label{display:inline-block;margin:.4rem}input[type=checkbox]{width:auto}@media(max-width:700px){main{padding:.5rem}table{display:block;overflow:auto}}";
+        $link=$dark?$palette['link']:($luminance>0.183?'#075985':$primary);
+        $bg=$palette['background'];$surface=$palette['surface'];$text=$palette['text'];
+        $css=":root{--primary:$primary;--bg:$bg;--surface:$surface;--text:$text;--secondary:$secondary;--on-primary:$foreground;--link:$link}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui}header,nav{padding:1rem;background:var(--primary);color:var(--on-primary)}a{color:var(--link)}nav a,header a{color:var(--on-primary);display:inline-block;padding:.5rem}main{padding:1.5rem;max-width:80rem;margin:auto}article,form,fieldset{padding:1rem;background:var(--surface);border-radius:.5rem}label{display:block;margin:.7rem 0}input,select,button{font:inherit;padding:.5rem;max-width:100%}input,select,textarea{background:var(--surface);color:var(--text);border:1px solid #94a3b8}button{cursor:pointer;background:var(--primary);color:var(--on-primary);border:1px solid}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid #94a3b8}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:1rem}:focus-visible{outline:3px solid #f59e0b}.skip{position:absolute;left:-9999px}.skip:focus{position:static}footer{padding:1rem;border-top:2px solid var(--secondary)}fieldset label{display:inline-block;margin:.4rem}input[type=checkbox]{width:auto}@media(max-width:700px){main{padding:.5rem}table{display:block;overflow:auto}}";
         if($s['layout']==='sidebar'){$css.="@media(min-width:900px){body{padding-left:15rem}body>nav{position:fixed;left:0;top:0;bottom:0;width:15rem}nav a{display:block}}";}
-        if($dark){$css.='main a{color:#5eead4}';}
         return $css;
     }
 }

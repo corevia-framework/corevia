@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace CoreviaV402AdminStorage;
 require dirname(__DIR__,2).'/autoload.php';
-use Corevia\Auth\{AdminConnections,AdminRepository};
+use Corevia\Auth\{AdminConnections,AdminRepository,AdminThemes};
 use Corevia\Core\ConfigRepository;
 use Corevia\Persistence\{DataValidation,MigrationRunner,SqlConnection};
 function check(bool $condition):void{if(!$condition){throw new \RuntimeException('Admin storage acceptance failed.');}}
@@ -23,6 +23,21 @@ $repository->saveSettings(['timezone'=>'Asia/Karachi','primary'=>'#ffffff','seco
 check($repository->settings()['timezone']==='Asia/Karachi'&&$repository->settings()['sender_email']==='sender@example.test');
 rejects(static fn()=>$repository->saveSettings(['primary'=>'red;@import url(https://example.invalid)']));
 rejects(static fn()=>$repository->saveSettings(['smtp_password'=>'never']));
+check(count(AdminThemes::names())===10);
+foreach(AdminThemes::names() as $theme){
+    $palette=AdminThemes::palette($theme);
+    $repository->saveSettings(['theme'=>$theme,'primary'=>$palette['primary'],'secondary'=>$palette['secondary']]);
+    $stored=(new AdminRepository($db))->settings();
+    check($stored['theme']===$theme&&$stored['primary']===$palette['primary']&&$stored['secondary']===$palette['secondary']);
+}
+$repository->saveSettings(['theme'=>'violet']);
+check($repository->settings()['primary']==='#6d28d9'&&$repository->settings()['secondary']==='#4c1d95');
+$repository->saveSettings(['theme'=>'rose','primary'=>'#123456','secondary'=>'#abcdef']);
+check($repository->settings()['primary']==='#123456'&&$repository->settings()['secondary']==='#abcdef');
+$before=$repository->settings();
+rejects(static fn()=>$repository->saveSettings(['theme'=>'violet;@import url(https://example.invalid)']));
+check($repository->settings()===$before);
+
 
 $base=dirname(__DIR__,2).'/storage/admin-storage-'.bin2hex(random_bytes(8));mkdir($base.'/config/settings',0700,true);
 try{

@@ -126,9 +126,14 @@ class AdminRepository
     {
         $allowed=['app_name','theme','layout','primary','secondary','timezone','contact_email','seo_description','sender_name','sender_email'];
         if(array_diff(array_keys($input),$allowed)){throw new DataValidation(['settings'=>['not_writable']]);}
-        $settings=array_replace($this->settings(),$input);
+        $before=$this->settings();$settings=array_replace($before,$input);
+        if(!in_array($settings['theme'],AdminThemes::names(),true)){throw new DataValidation(['theme'=>['invalid']]);}
+        if(isset($input['theme'])&&$input['theme']!==$before['theme']){
+            $palette=AdminThemes::palette($input['theme']);
+            foreach(['primary','secondary'] as $color){if(!array_key_exists($color,$input)){$settings[$color]=$palette[$color];}}
+        }
         foreach($allowed as $key){if(!is_string($settings[$key])||preg_match('//u',$settings[$key])!==1||strlen($settings[$key])>($key==='seo_description'?500:(in_array($key,['contact_email','sender_email'],true)?254:100))||preg_match('/[\x00-\x1f\x7f]/',$settings[$key])){throw new DataValidation([$key=>['invalid']]);}}
-        if(trim($settings['app_name'])===''||!in_array($settings['theme'],['teal','blue','dark'],true)||!in_array($settings['layout'],['sidebar','topnav'],true)
+        if(trim($settings['app_name'])===''||!in_array($settings['theme'],AdminThemes::names(),true)||!in_array($settings['layout'],['sidebar','topnav'],true)
             ||!preg_match('/^#[a-fA-F0-9]{6}$/D',$settings['primary'])||!preg_match('/^#[a-fA-F0-9]{6}$/D',$settings['secondary'])||!in_array($settings['timezone'],\DateTimeZone::listIdentifiers(),true)
             ||($settings['contact_email']!==''&&!filter_var($settings['contact_email'],FILTER_VALIDATE_EMAIL))||($settings['sender_email']!==''&&!filter_var($settings['sender_email'],FILTER_VALIDATE_EMAIL))){throw new DataValidation(['settings'=>['invalid']]);}
         $this->db->table('cv_admin_settings')->where('id',1)->update(['payload'=>json_encode($settings,JSON_THROW_ON_ERROR)]);

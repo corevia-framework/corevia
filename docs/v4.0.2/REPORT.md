@@ -161,7 +161,7 @@ GitHub CI evidence on the exact final commit is a separate mandatory gate.
 | Check | PHP 8.2.12 | PHP 8.3.35 | PHP 8.4.28 |
 | --- | --- | --- | --- |
 | Full php corevia test | PASS: 108 PASS groups | PASS: 108 PASS groups | PASS: 108 PASS groups |
-| PHP lint | PASS: 453 files | PASS: 453 files | PASS: 453 files |
+| PHP lint | PASS: 454 files | PASS: 454 files | PASS: 454 files |
 | Composer validate --strict | PASS | PASS | PASS |
 | P0 acceptance | PASS: 61 checks | PASS: 61 checks | PASS: 61 checks |
 | MVC acceptance | PASS: 76 checks | PASS: 76 checks | PASS: 76 checks |
@@ -300,3 +300,22 @@ ceremonies passed. Version-guard checks passed on PHP 8.2/8.3/8.4. The final con
 plan now includes the new passkey-minimum gate (40 checks); its immutable source-bound
 supplement records the result after this corrective commit. The original failed run
 is retained privately at storage/v402-final-evidence/ for traceability.
+
+## Expanded admin theme acceptance
+
+The admin now provides ten presets: teal, blue, dark, emerald, violet, rose, amber,
+slate, ocean and midnight. AdminThemes is the shared source for installation validation,
+settings choices and runtime palettes. Existing saved colors remain untouched on upgrade.
+CLI custom color options override preset defaults; settings explicitly offers Apply preset
+and preserves custom values with Save settings. No schema migration or frontend build is needed.
+
+The focused storage checks passed on PHP 8.2/8.3/8.4. Bootstrap and Tailwind browser
+acceptance each exercised all ten presets, persisted primary/secondary colors and navigation,
+real rendered background colors, body/link/button text contrast >=4.5, custom-color
+preservation and same-preset reset, invalid theme rejection and the existing full admin
+HTTP/authorization/upload suite. Each captured thirteen real screenshots.
+New preset screenshots are included in admin.md.
+
+These changes supersede the earlier three-theme browser checkpoint described above.
+The current source-bound acceptance supplement is storage/v402-final-evidence-themes/report.json;
+the preceding security-correction bundle is retained for historical traceability.

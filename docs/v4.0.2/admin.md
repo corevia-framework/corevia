@@ -98,7 +98,7 @@ audit permission. The panel includes:
 - Persistent roles with explicit known permissions. Superadmin is protected; wildcards,
   unknown permissions and conflicting legacy application roles are rejected.
 - Persistent application name, logo, contact email, timezone, SEO description, mail sender
-  display name, sidebar/top navigation, teal/blue/dark themes and validated custom colors.
+  display name, sidebar/top navigation, ten theme presets and validated custom colors.
 - Audit records containing actor, action, target and time. Request bodies, passwords,
   tokens and SMTP secrets are not logged.
 - Authenticated JSON administration at /admin/api/users, roles, permissions, settings and
@@ -147,7 +147,7 @@ idempotent rerun, interrupted-stage recovery and edited-file refusal. It also ru
 against an existing JSON auth starter and verifies that its configuration is unchanged.
 
 The optional Chrome suite performs real login, captures desktop/mobile screens, changes
-all three themes and reloads them, uploads a real PNG through multipart HTTP and rejects
+all ten themes and reloads them, uploads a real PNG through multipart HTTP and rejects
 SVG. Run with the existing development Playwright installation configured through
 COREVIA_PLAYWRIGHT; this is a development test dependency only.
 
@@ -168,3 +168,55 @@ and real SQLite-backed counts, not design mockups.
 
 Successful fixtures are removed by default. Set COREVIA_KEEP_FIXTURES=1 only when local
 inspection is needed; retained fixture databases remain private, ignored test data.
+
+## Ten admin theme presets
+
+All presets work with Bootstrap or Tailwind and sidebar or top navigation:
+
+| Theme | Primary | Secondary | Style |
+| --- | --- | --- | --- |
+| teal | #0f766e | #263238 | Light teal |
+| blue | #1d4ed8 | #1e3a8a | Light blue |
+| dark | #0f766e | #263238 | Dark teal |
+| emerald | #047857 | #064e3b | Light green |
+| violet | #6d28d9 | #4c1d95 | Light purple |
+| rose | #be123c | #881337 | Light rose |
+| amber | #b45309 | #78350f | Light amber |
+| slate | #475569 | #0f172a | Light neutral |
+| ocean | #0e7490 | #155e75 | Light cyan |
+| midnight | #2563eb | #334155 | Dark blue |
+
+~~~sh
+php corevia admin:install --stack=bootstrap --theme=violet
+php corevia admin:install --stack=tailwind --theme=midnight
+~~~
+
+Use one command in a fresh app. A completed installer remains idempotent: change an
+existing panel under Settings instead of rerunning installation to change appearance.
+
+In Settings, choose a theme and click **Apply preset** to load its primary/secondary
+colors. **Save settings** preserves the color values currently entered in the form.
+Both actions persist the selected theme/navigation. Custom color overrides remain
+supported; an explicit preset application resets them to the selected palette.
+
+For API clients, changing theme with PATCH /admin/api/settings and no explicit color
+fields applies the preset colors. Explicit primary/secondary values override the
+corresponding defaults. Existing stored colors are not rewritten on upgrade or page load.
+CLI --primary-color and --secondary-color override the chosen preset during installation.
+No database migration, Node build or remote asset download is needed for these themes.
+
+### Additional preset previews
+
+![Emerald admin settings](images/admin-theme-emerald.png)
+
+![Violet admin settings](images/admin-theme-violet.png)
+
+![Rose admin settings](images/admin-theme-rose.png)
+
+![Amber admin settings](images/admin-theme-amber.png)
+
+![Slate admin settings](images/admin-theme-slate.png)
+
+![Ocean admin settings](images/admin-theme-ocean.png)
+
+![Midnight admin settings](images/admin-theme-midnight.png)

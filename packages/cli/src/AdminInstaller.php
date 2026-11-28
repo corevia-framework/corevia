@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Corevia\Cli;
 
-use Corevia\Auth\{AdminConnections, AdminPanel, AdminRepository, AuthService, AuthStore, Gate, IdentityStore, SqlAuthStore};
+use Corevia\Auth\{AdminConnections, AdminPanel, AdminRepository, AdminThemes, AuthService, AuthStore, Gate, IdentityStore, SqlAuthStore};
 use Corevia\Core\{ApplicationFiles, FrameworkResources};
 use Corevia\Persistence\{MigrationRunner, SqlConnection};
 
@@ -43,10 +43,10 @@ final class AdminInstaller
             if(isset($options[$option])){$appearance[$field]=$options[$option];}
         }
         if((isset($appearance['layout'])&&!in_array($appearance['layout'],['sidebar','topnav'],true))
-            ||(isset($appearance['theme'])&&!in_array($appearance['theme'],['teal','blue','dark'],true))
+            ||(isset($appearance['theme'])&&!in_array($appearance['theme'],AdminThemes::names(),true))
             ||(isset($appearance['primary'])&&!preg_match('/^#[a-fA-F0-9]{6}$/D',$appearance['primary']))
             ||(isset($appearance['secondary'])&&!preg_match('/^#[a-fA-F0-9]{6}$/D',$appearance['secondary']))){
-            throw new \InvalidArgumentException('Use sidebar/topnav, teal/blue/dark, and six-digit hexadecimal theme colors.');
+            throw new \InvalidArgumentException('Use sidebar/topnav, one of '.implode(', ',AdminThemes::names()).', and six-digit hexadecimal theme colors.');
         }
         $status=$this->status();
         if(($status['changed_files']??[]) || (($status['installed']??false)&&($status['missing_files']??[]))){throw new \LogicException('Refusing to overwrite edited admin files: '.implode(', ',$status['changed_files']));}

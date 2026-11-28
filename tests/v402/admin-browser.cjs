@@ -32,13 +32,44 @@ let activeBrowser;
   if (await page.getByRole('link', { name: 'Create user', exact: true }).count() !== 1) throw new Error('User management is missing.');
   await page.screenshot({ path: path.join(out, 'admin-users-mobile.png'), fullPage: true });
   await page.goto(url + '/admin/settings');
-  for (const theme of ['teal', 'blue', 'dark']) {
+  const palettes = {
+    teal: ['#0f766e','#263238','#f0fdfa'], blue: ['#1d4ed8','#1e3a8a','#eff6ff'],
+    dark: ['#0f766e','#263238','#0f172a'], emerald: ['#047857','#064e3b','#ecfdf5'],
+    violet: ['#6d28d9','#4c1d95','#f5f3ff'], rose: ['#be123c','#881337','#fff1f2'],
+    amber: ['#b45309','#78350f','#fffbeb'], slate: ['#475569','#0f172a','#f1f5f9'],
+    ocean: ['#0e7490','#155e75','#ecfeff'], midnight: ['#2563eb','#334155','#020617'],
+  };
+  function luminance(hex) {
+    const rgb=hex.match(/[a-f0-9]{2}/gi).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+    return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
+  }
+  function contrast(a,b) { const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05); }
+  let index=0;
+  for (const [theme,colors] of Object.entries(palettes)) {
+    await page.setViewportSize(index%2?{width:1365,height:900}:{width:390,height:844});
     await page.getByLabel('Theme', { exact: true }).selectOption(theme);
-    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save settings', exact: true }).click()]);
+    const layout=index++%2?'topnav':'sidebar';
+    await page.getByLabel('Navigation', { exact: true }).selectOption(layout);
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Apply preset', exact: true }).click()]);
     await page.reload();
     if (await page.getByLabel('Theme', { exact: true }).inputValue() !== theme) throw new Error('Theme did not persist after reload.');
+    if (await page.getByLabel('Navigation', { exact: true }).inputValue() !== layout) throw new Error('Navigation did not persist.');
+    if (await page.getByLabel('Primary color', {exact:true}).inputValue() !== colors[0] || await page.getByLabel('Secondary color', {exact:true}).inputValue() !== colors[1]) throw new Error('Preset colors did not apply.');
+    const css=await page.evaluate(()=>{const s=getComputedStyle(document.documentElement);return Object.fromEntries(['primary','bg','text','surface','on-primary','link'].map(k=>[k,s.getPropertyValue('--'+k).trim()]));});
+    if(css.primary!==colors[0]||css.bg!==colors[2]) throw new Error('Preset CSS was not rendered.');
+    if(contrast(css.primary,css['on-primary'])<4.5||contrast(css.text,css.surface)<4.5||contrast(css.text,css.bg)<4.5||contrast(css.link,css.surface)<4.5) throw new Error('Theme text contrast failed: '+theme);
     await page.screenshot({ path: path.join(out, 'admin-theme-' + theme + '.png'), fullPage: true });
   }
+  await page.getByLabel('Primary color',{exact:true}).fill('#8b5cf6');
+  await page.getByLabel('Secondary color',{exact:true}).fill('#4c1d95');
+  await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save settings',exact:true}).click()]);
+  await page.reload();
+  if(await page.getByLabel('Primary color',{exact:true}).inputValue()!=='#8b5cf6') throw new Error('Saving custom colors did not persist.');
+  await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Apply preset',exact:true}).click()]);
+  if(await page.getByLabel('Primary color',{exact:true}).inputValue()!=='#2563eb') throw new Error('Applying the same preset did not reset custom colors.');
+  const settingsToken=await page.locator('input[name=_token]').first().inputValue();
+  const invalidTheme=await page.request.patch(url+'/admin/api/settings',{headers:{'X-CSRF-Token':settingsToken},data:{theme:'unknown;@import url(https://example.invalid)'}});
+  if(invalidTheme.status()!==422) throw new Error('Unknown theme was not rejected.');
   // Exercise the real PHP multipart upload path, not a synthetic UploadedFile object.
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
   await page.locator('input[type=file][name=logo]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: image });
@@ -53,5 +84,5 @@ let activeBrowser;
   if (nested.status() !== 422) throw new Error('Nested multipart file field did not fail with validation.');
   if (errors.length) throw new Error(errors.join('\n'));
   await browser.close();
-  console.log(JSON.stringify({ passed: true, browser: 'Chrome', real_login: true, responsive_screenshots: 6, persisted_themes: 3, multipart_logo: 'accepted_png_rejected_svg', evidence: out }));
+  console.log(JSON.stringify({ passed: true, browser: 'Chrome', real_login: true, responsive_screenshots: 13, persisted_themes: 10, preset_contrast: true, custom_colors_preserved: true, multipart_logo: 'accepted_png_rejected_svg', evidence: out }));
 })().catch(async error => { console.error(error.message); if(activeBrowser) await activeBrowser.close(); process.exitCode = 1; });

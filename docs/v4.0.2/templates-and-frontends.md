@@ -42,7 +42,7 @@ resources/views/modules/<module>/ and use the matching module layout binding.
 | make:view / make:layout | Escaped PHP inheritance | Escaped PHP inheritance | Actual JSX component/layout, for the application's build pipeline |
 | Complete make:crud web forms | Supported | Supported | Explicitly rejected; generate --api and build the React UI |
 | admin:install | Fully functional, prebuilt | Fully functional, prebuilt | Explicitly rejected with actionable supported alternatives |
-| Theme/layout settings in admin | Persistent presets/custom colors/sidebar/topnav | Same | No React admin completion claim |
+| Theme/layout settings in admin | Ten persistent presets/custom colors/sidebar/topnav | Same | No React admin completion claim |
 
 No remote CDN or mandatory npm operation is introduced by PHP generation. Existing
 React source/build workflows and their checked-in assets remain intact. JSX generation

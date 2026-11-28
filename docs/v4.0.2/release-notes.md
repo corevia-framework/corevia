@@ -18,6 +18,8 @@ optional modules, integrations, SDKs and CVP protocols remain available.
   inspect route owners and discover extension commands without directory scanning.
 - Reject vulnerable/prerelease optional WebAuthn bridge dependencies below stable 5.3.13;
   refresh its isolated acceptance lock and verify the patched parser/version guard.
+- Offer ten admin themes, explicit preset color application and preserved custom overrides
+  across Bootstrap/Tailwind, with mobile/desktop persistence and contrast tests.
 - Add escaped layout inheritance and opt-in durable conditional flow branching.
 - Supervise existing SQL queues with owner fencing, heartbeat, cooperative cancellation,
   failed-job inspection and tested killed-worker recovery.

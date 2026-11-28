@@ -46,10 +46,15 @@ $store->createUser('legacy-other@example.test','Existing customer',$user['passwo
 assert not json.loads(cli('admin:status'))['installed']
 before={str(p.relative_to(APP)):p.read_bytes() for p in APP.rglob('*') if p.is_file()}
 cli('admin:install','--dry-run')
+for theme in ['teal','blue','dark','emerald','violet','rose','amber','slate','ocean','midnight']:
+    cli('admin:install','--theme='+theme,'--dry-run')
+cli('admin:install','--theme=unknown','--dry-run',good=False)
 assert before=={str(p.relative_to(APP)):p.read_bytes() for p in APP.rglob('*') if p.is_file()}
 assert not(APP/'app/Admin').exists()
 cli('admin:install','--stack=react','--dry-run',good=False)
-report=json.loads(cli('admin:install','--stack='+stack,'--layout=sidebar','--theme=teal','--primary-color=#0f766e','--secondary-color=#263238','--credentials-stdin',input=json.dumps(credentials)+'\n'))
+initial_theme=os.environ.get('COREVIA_ADMIN_THEME','teal')
+initial_colors=[] if os.environ.get('COREVIA_ADMIN_THEME') else ['--primary-color=#0f766e','--secondary-color=#263238']
+report=json.loads(cli('admin:install','--stack='+stack,'--layout=sidebar','--theme='+initial_theme,*initial_colors,'--credentials-stdin',input=json.dumps(credentials)+'\n'))
 assert report['installed'] and report['schema_applied']
 if legacy:assert (APP/'config/auth.php').read_bytes()==legacy_config
 assert json.loads(cli('admin:status'))['installed']
