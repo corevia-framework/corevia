@@ -333,11 +333,15 @@ stack locations, no argument/request/environment dumps, nonce CSP and no-store h
 Root and split front controllers protect bootstrap failures and discard partial output
 before server-error responses. Existing API/CVP envelopes remain unchanged.
 
-Native tests plus 80 actual HTTP cases passed on PHP 8.2/8.3/8.4, covering both front
+Native tests plus 88 actual HTTP cases passed on PHP 8.2/8.3/8.4, covering both front
 controllers and real bootstrap parse errors. The PHP 8.4 closure-path leak found by the
 first run was fixed, and all affected suites passed again. The local stage browser
 verified login, real CRUD, ten themes, production/debug/404 views, redaction, responsive
 screenshots and no CSP errors. See error-pages.md for the guide and actual captures.
 
 The final source-bound plan includes v402-errors (41 gates). Its current supplement is
-storage/v402-final-evidence-errors/report.json; earlier source-bound bundles are retained.
+storage/v402-final-evidence-errors-final/report.json; earlier source-bound bundles are retained.
+
+The HTTP suite also forces PHP output_buffering=4096 and verifies that an SSE first
+chunk arrives before a client acknowledgment releases the producer. Streaming responses
+bypass the new error capture buffer; ordinary failed-response partial output stays protected.

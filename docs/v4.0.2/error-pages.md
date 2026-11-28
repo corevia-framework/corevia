@@ -90,7 +90,7 @@ The HTTP suite checks both root and split-package front controllers across produ
 staging, development with debug off and development with debug on. It covers HTML/JSON
 negotiation, forced production privacy, credential/argument/header/cookie/path redaction,
 buffered partial output, request-size failures, HEAD, bootstrap exceptions and real PHP
-configuration syntax errors. All 80 requests passed on PHP 8.2, 8.3 and 8.4.
+configuration syntax errors. All 88 requests passed on PHP 8.2, 8.3 and 8.4.
 
 The actual local stage also passed browser login, real CRUD, ten-theme availability,
 production/debug/404 pages, sensitive-message redaction, desktop/mobile screenshots
@@ -101,3 +101,7 @@ inside closure labels; that was fixed and all three runtime suites passed on rep
 ![Production error, mobile](images/production-error-mobile.png)
 ![Local debug diagnostics, desktop](images/debug-error-desktop.png)
 ![Local debug diagnostics, mobile](images/debug-error-mobile.png)
+
+The HTTP suite also forces PHP output_buffering=4096 and verifies that an SSE first
+chunk arrives before a client acknowledgment releases the producer. Streaming responses
+bypass the new error capture buffer; ordinary failed-response partial output stays protected.

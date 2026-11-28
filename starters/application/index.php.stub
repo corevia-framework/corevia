@@ -28,6 +28,7 @@ try {
     $runtime = $bootstrap(dirname(__DIR__));
     $response=$runtime['router']->dispatch(\Corevia\Http\Request::fromGlobals());
     if($response->status>=500){while(ob_get_level()>$errorBufferLevel){ob_end_clean();}ob_start();}
+    if($response->body instanceof \Closure){while(ob_get_level()>$errorBufferLevel){ob_end_clean();}}
     $response->send();
 } catch (LengthException) {
     while(ob_get_level()>$errorBufferLevel){ob_end_clean();}ob_start();

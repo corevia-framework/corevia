@@ -1,6 +1,6 @@
 """Actual root/split HTTP error boundaries, bootstrap failures and production privacy."""
 from pathlib import Path
-import json,os,shutil,socket,subprocess,time,urllib.request,urllib.error,uuid
+import http.client,json,os,shutil,socket,subprocess,time,urllib.request,urllib.error,uuid
 ROOT=Path(__file__).resolve().parents[2]
 BASE=ROOT/'storage'/('v402-errors-'+uuid.uuid4().hex);BASE.mkdir()
 php=os.environ.get('COREVIA_PHP') or shutil.which('php')
@@ -15,6 +15,12 @@ return static function(string $base):array{
  $router->get('/fail',static fn()=>fixtureFailure('PRIVATE_ARGUMENT'));
  $router->get('/secret',static function():never{throw new RuntimeException('password=PRIVATE_PASSWORD token=PRIVATE_TOKEN');});
  $router->get('/api/fail',static function():never{throw new RuntimeException('PRIVATE_API_DIAGNOSTIC');});
+ $router->get('/stream',static fn()=>\Corevia\Http\Response::events(static function(callable $emit)use($base):void{
+  $emit('first',['ok'=>true]);$deadline=microtime(true)+4;$release=$base.'/storage/stream.release';
+  while(microtime(true)<$deadline){clearstatcache(true,$release);if(is_file($release)){break;}usleep(10000);}
+  $emit('second',['ok'=>true]);
+ }));
+
  return compact('app','router');
 };'''
 checks=0
@@ -29,7 +35,7 @@ for boundary in ['root','split']:
   origin='http://127.0.0.1:'+str(port)
   child={**env,'APP_ENV':mode,'APP_DEBUG':debug,'APP_URL':origin,'SMTP_PASSWORD':'PRIVATE_ENVIRONMENT'}
   log=(BASE/(boundary+'-'+mode+'-'+debug+'.log')).open('wb')
-  server=subprocess.Popen([php,'-d','display_errors=1','-S','127.0.0.1:'+str(port),'-t','public','public/index.php'],cwd=app,env=child,stdout=log,stderr=log)
+  server=subprocess.Popen([php,'-d','display_errors=1','-d','output_buffering=4096','-S','127.0.0.1:'+str(port),'-t','public','public/index.php'],cwd=app,env=child,stdout=log,stderr=log)
   def request(path,status=500,accept='text/html',method='GET',data=None):
    global checks
    req=urllib.request.Request(origin+path,data=data,headers={'Accept':accept,'X-Request-Id':'bad<script>','Authorization':'Bearer PRIVATE_HEADER','Cookie':'session=PRIVATE_COOKIE'},method=method)
@@ -57,6 +63,18 @@ for boundary in ['root','split']:
    body,_=request('/fail',method='HEAD');assert body==''
    request('/fail',413,method='POST',data=b'x'*70000)
    body,_=request('/cvp',404);assert body.startswith('{')
+   # A real stream must reach the client before the producer is released.
+   release=app/'storage/stream.release';release.unlink(missing_ok=True)
+   conn=http.client.HTTPConnection('127.0.0.1',port,timeout=2)
+   try:
+    conn.request('GET','/stream',headers={'Accept':'text/event-stream'})
+    stream=conn.getresponse();assert stream.status==200
+    first=stream.read(1);assert first==b'e','SSE first chunk was buffered.'
+    release.write_text('release',encoding='utf-8')
+    content=first+stream.read();assert b'event: second' in content and b'event: done' in content
+    checks+=1
+   finally:
+    release.write_text('release',encoding='utf-8');conn.close()
    # A failure while requiring configuration must use the same safe boundary.
    failure="<?php echo 'PRIVATE_PARTIAL_OUTPUT'; throw new RuntimeException('password=PRIVATE_PASSWORD');"
    for name in ['web.php','runtime.php']:(app/'config'/name).write_text(failure,encoding='utf-8')

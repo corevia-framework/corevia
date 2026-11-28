@@ -27,6 +27,7 @@ try {
     if(!isset($runtime['router'])){throw new LogicException('The selected profile has no HTTP adapter.');}
     $response=$runtime['router']->dispatch(Request::fromGlobals());
     if($response->status>=500){while(ob_get_level()>$errorBufferLevel){ob_end_clean();}ob_start();}
+    if($response->body instanceof \Closure){while(ob_get_level()>$errorBufferLevel){ob_end_clean();}}
     $response->send();
 } catch (LengthException) {
     while(ob_get_level()>$errorBufferLevel){ob_end_clean();}ob_start();
