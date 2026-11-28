@@ -7,6 +7,10 @@ namespace Corevia\Http;
 final class Route
 {
     public array $middlewares = [];
+    public ?string $owner = null;
+    public string $handlerName = '';
+    public bool $api = false;
+    public bool $methodOverride = false;
     public array $constraints = [];
     public ?string $routeName = null;
     private array $documentation=[];

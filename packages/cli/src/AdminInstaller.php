@@ -1,0 +1,227 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Corevia\Cli;
+
+use Corevia\Auth\{AdminPanel, AdminRepository, AuthService, AuthStore, Gate, IdentityStore, SqlAuthStore};
+use Corevia\Core\{ApplicationFiles, FrameworkResources};
+use Corevia\Persistence\{MigrationRunner, SqlConnection};
+
+/** Explicit local installation only; HTTP/bootstrap never creates schema or accounts. */
+final class AdminInstaller
+{
+    public function __construct(private readonly string $basePath) {}
+
+    private function receiptPath(): string { return ApplicationFiles::path($this->basePath,'storage/admin-installation.json'); }
+
+    public function status(): array
+    {
+        $path=$this->receiptPath();
+        if(!is_file($path)){return ['installed'=>false,'stage'=>'not_installed'];}
+        $receipt=ApplicationFiles::json($path);
+        $changed=[];$missing=[];
+        foreach($receipt['files']??[] as $file=>$hash){
+            $path=ApplicationFiles::path($this->basePath,$file);
+            if(!is_file($path)){$missing[]=$file;} elseif(!hash_equals($hash,hash_file('sha256',$path))){$changed[]=$file;}
+        }
+        return ['installed'=>($receipt['stage']??null)==='complete','stage'=>$receipt['stage']??'unknown','changed_files'=>$changed,'missing_files'=>$missing,
+            'login_path'=>'/admin/login','first_admin_id'=>$receipt['first_admin_id']??null];
+    }
+
+    public function install(array $options): array
+    {
+        if(array_diff(array_keys($options),['stack','layout','theme','primary-color','secondary-color','credentials-file','credentials-stdin','dry-run'])){throw new \InvalidArgumentException('Unknown admin installer option. Passwords are never accepted as CLI arguments.');}
+        $stack=$options['stack']??'bootstrap';
+        if(!in_array($stack,['bootstrap','tailwind'],true)){
+            throw new \InvalidArgumentException('Admin supports prebuilt Bootstrap or Tailwind without Node. React admin is not yet supported; use the authenticated admin API with a separately built React client.');
+        }
+        if(!class_exists(\PDO::class)||!in_array('sqlite',\PDO::getAvailableDrivers(),true)){throw new \LogicException('Enable pdo_sqlite for private admin metadata. Existing application/auth database settings will be preserved.');}
+        $appearance=[];
+        foreach(['layout'=>'layout','theme'=>'theme','primary-color'=>'primary','secondary-color'=>'secondary'] as $option=>$field){
+            if(isset($options[$option])){$appearance[$field]=$options[$option];}
+        }
+        if((isset($appearance['layout'])&&!in_array($appearance['layout'],['sidebar','topnav'],true))
+            ||(isset($appearance['theme'])&&!in_array($appearance['theme'],['teal','blue','dark'],true))
+            ||(isset($appearance['primary'])&&!preg_match('/^#[a-fA-F0-9]{6}$/D',$appearance['primary']))
+            ||(isset($appearance['secondary'])&&!preg_match('/^#[a-fA-F0-9]{6}$/D',$appearance['secondary']))){
+            throw new \InvalidArgumentException('Use sidebar/topnav, teal/blue/dark, and six-digit hexadecimal theme colors.');
+        }
+        $status=$this->status();
+        if(($status['changed_files']??[]) || (($status['installed']??false)&&($status['missing_files']??[]))){throw new \LogicException('Refusing to overwrite edited admin files: '.implode(', ',$status['changed_files']));}
+        if($status['installed']){
+            return [...$status,'already_installed'=>true,'credentials_changed'=>false];
+        }
+        $preview=isset($options['dry-run']);
+        $credentials=$preview?null:$this->credentials($options);
+        if(is_file($this->basePath.'/config/auth.php')&&!is_file($this->receiptPath())){
+            $settings=require $this->basePath.'/config/auth.php';
+            if(isset($settings['roles']['superadmin'])){throw new \LogicException('The existing superadmin role must be explicitly mapped before installing the admin panel; it will not be overwritten.');}
+        }
+        $previous=is_file($this->receiptPath())?ApplicationFiles::json($this->receiptPath()):null;
+        $generator=new ScaffoldGenerator($this->basePath);
+        $registered=$generator->declarations()['modules']['Admin']??null;
+        if ($registered!==null && ($previous===null || ($registered['class']??'')!=='App\\Admin\\AdminModule' || ($registered['manifest']??'')!=='app/Admin/module.json')) { throw new \LogicException('An existing Admin module must not be overwritten.'); }
+        if($registered===null){$generator->stage('module','Admin',[]);}
+        $plan=$generator->changes();
+        $create=static function(string $file,string $content)use($plan,$previous):void{
+            if (isset($previous['files'][$file])) { $plan->reuse($file,$content,$previous['files'][$file]); }
+            else { $plan->create($file,$content); }
+        };
+        $definition=[
+            'kind'=>'admin','controller'=>'App\\Admin\\Controllers\\AdminController','repository'=>'App\\Admin\\Models\\AdminData',
+            'database'=>'storage/admin/metadata.sqlite','identity_database'=>'storage/admin/identity.sqlite',
+            'asset'=>'public/assets/admin-framework.css','stack'=>$stack,
+        ];
+        $create('app/Admin/Controllers/AdminController.php',"<?php\n\ndeclare(strict_types=1);\nnamespace App\\Admin\\Controllers;\nfinal class AdminController extends \\Corevia\\Auth\\AdminPanel {}\n");
+        $create('app/Admin/Models/AdminData.php',"<?php\n\ndeclare(strict_types=1);\nnamespace App\\Admin\\Models;\nfinal class AdminData extends \\Corevia\\Auth\\AdminRepository {}\n");
+        $create('resources/views/admin/page.php',self::page());
+        foreach(['auth.css'=>'admin-framework.css','auth-LICENSES.txt'=>'admin-LICENSES.txt'] as $source=>$destination){
+            $path=FrameworkResources::root().'/starters/auth/assets/'.$stack.'/'.$source;
+            $create('public/assets/'.$destination,(string)file_get_contents($path));
+        }
+        $create('app/Admin/database/admin-migrations/0001_admin_metadata.json',json_encode([
+            'id'=>'0001_admin_metadata','up'=>['sqlite'=>AdminRepository::schema()],
+            'down'=>['sqlite'=>array_map(static fn($table)=>'DROP TABLE '.$table,['cv_admin_audit','cv_admin_settings','cv_admin_roles','cv_admin_users','cv_admin_mutex'])],
+        ],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n");
+        $create('routes/generated/admin.json',json_encode($definition,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n");
+        $routeReference=['file'=>'routes/generated/admin.json','module'=>'Admin'];
+        $oldReference=$generator->declarations()['routes']['admin']??null;
+        if($oldReference===null){$generator->declare('routes','admin',$routeReference);}
+        elseif($previous===null||$oldReference!==$routeReference){throw new \LogicException('An existing admin route declaration must not be overwritten.');}
+        // Check the existing application before writing any owned files or opening databases.
+        if (!$preview && $previous===null) {
+        $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);
+        try {
+            foreach($runtime['router']->routes() as $route){
+                if($previous===null&&($route['path']==='/admin'||str_starts_with($route['path'],'/admin/'))){throw new \LogicException('The /admin route namespace is already in use.');}
+            }
+        }finally{$runtime['app']->shutdown();}
+        }
+        if($preview){return $generator->finish(true);}
+        foreach(['storage/admin/metadata.sqlite','storage/admin/identity.sqlite'] as $relative){
+            $path=ApplicationFiles::path($this->basePath,$relative);
+            if(is_file($path)&&!is_file($this->receiptPath())){throw new \LogicException('An existing private admin database has no installation receipt; refusing to adopt it.');}
+        }
+        $receipt=['format'=>1,'stage'=>'prepared','files'=>$previous['files']??[]];
+        try {
+        $result=$generator->finish(false,function()use($credentials,$definition,$appearance,&$receipt,$plan):void{
+            foreach($plan->apply(true)['files'] as $file){
+                if($file!=='config/scaffolds.json'){$receipt['files'][$file]=hash_file('sha256',ApplicationFiles::path($this->basePath,$file,true));}
+            }
+            $this->save($receipt);
+            $directory=ApplicationFiles::path($this->basePath,'storage/admin');
+            if(!is_dir($directory)&&!mkdir($directory,0700,true)&&!is_dir($directory)){throw new \RuntimeException('Cannot create private admin storage.');}
+            $metadata=ApplicationFiles::path($this->basePath,$definition['database']);
+            $db=SqlConnection::connect(['driver'=>'sqlite','database'=>$metadata]);chmod($metadata,0600);
+            (new MigrationRunner($db,'cv_admin_migrations'))->up($this->basePath.'/app/Admin/database/admin-migrations');
+            $metadataStore=new AdminRepository($db);$metadataStore->initialize();
+            if($appearance!==[]){$metadataStore->saveSettings($appearance);}
+            $receipt['stage']='schema_ready';$this->save($receipt);
+            if(!is_file($this->basePath.'/config/auth.php')){
+                $path=ApplicationFiles::path($this->basePath,$definition['identity_database']);
+                $store=new SqlAuthStore(SqlConnection::connect(['driver'=>'sqlite','database'=>$path]),'cv_admin_auth');
+                chmod($path,0600);$store->migrate();
+            }
+            $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);
+            try {
+                $routes=$runtime['router']->routes();
+                if(!in_array('/admin/login',array_column($routes,'path'),true)){throw new \LogicException('Admin routes did not boot in the selected profile.');}
+                $app=$runtime['app'];$store=$app->container->get(IdentityStore::class);
+                if(!$store instanceof \Corevia\Auth\IdentityDirectory){throw new \LogicException('The existing identity adapter must implement IdentityDirectory before admin installation.');}
+                $data=$app->container->get(AdminRepository::class);
+                $existing=$store->findUser($credentials['email']);
+                if($existing!==null&&!password_verify($credentials['password'],$existing['password_hash'])){
+                    throw new \LogicException('This email belongs to an existing account. Supply its current password to adopt it; credentials will not be overwritten.');
+                }
+                $user=$existing??$store->createUser($credentials['email'],$credentials['name'],AuthService::passwordHash($credentials['password'],$credentials['password']))
+                    ??throw new \RuntimeException('Unable to create the first administrator.');
+                $receipt['first_admin_id']=$user['id'];$receipt['stage']='account_created';$this->save($receipt);
+                if (($store->state('user:'.$user['id'])['disabled']??false)===true) { throw new \LogicException('An existing disabled account cannot be promoted by installation. Re-enable it through its existing administrative policy first.'); }
+                $current=$store->state('user:'.$user['id'])['roles']??[];
+                $app->container->get(Gate::class)->assign($user['id'],array_values(array_unique([...$current,'superadmin'])));
+                $data->locked(function()use($data,$user):void {
+                    $data->saveMember($user,['superadmin'],true);$data->audit($user['id'],'admin.install',$user['id']);
+                });
+                $receipt['stage']='complete';$this->save($receipt);
+            }finally{$runtime['app']->shutdown();}
+        });
+        }catch(\Throwable $error){
+            $stage=$receipt['stage']??'preflight';
+            $reason='';
+            foreach(['This email belongs to an existing account.','An existing disabled account cannot be promoted','The existing identity adapter must implement IdentityDirectory'] as $prefix){
+                if(str_starts_with($error->getMessage(),$prefix)){$reason=' '.$error->getMessage();break;}
+            }
+            throw new \RuntimeException('Admin installation stopped at stage '.$stage.'. Owned source changes were rolled back where unchanged. Private database/identity state is retained; inspect admin:status and resume with verified credentials.'.$reason,0,$error);
+        }
+        return [...$result,'installed'=>true,'stage'=>'complete','login_path'=>'/admin/login','login_url'=>rtrim(getenv('APP_URL')?:'http://localhost:8081','/').'/admin/login',
+            'stack'=>$stack,'credentials_in_output'=>false,'schema_applied'=>true,'existing_auth_preserved'=>is_file($this->basePath.'/config/auth.php')];
+    }
+
+    private function save(array $receipt): void
+    {
+        $path=$this->receiptPath();$temporary=$path.'.'.bin2hex(random_bytes(8));
+        if(file_put_contents($temporary,json_encode($receipt,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n",LOCK_EX)===false||!chmod($temporary,0600)||!rename($temporary,$path)){
+            if(is_file($temporary)){unlink($temporary);}throw new \RuntimeException('Cannot write the private installation receipt.');
+        }
+    }
+
+    private function credentials(array $options): array
+    {
+        if(isset($options['credentials-file'],$options['credentials-stdin'])){throw new \InvalidArgumentException('Choose one private credential input.');}
+        if(isset($options['credentials-file'])){
+            $path=$options['credentials-file'];
+            if(!is_file($path)||is_link($path)||filesize($path)>8192||!is_readable($path)){throw new \InvalidArgumentException('Use a readable, regular private JSON credential file <=8KiB.');}
+            if(PHP_OS_FAMILY!=='Windows'&&(fileperms($path)&0077)!==0){throw new \InvalidArgumentException('Credential file permissions must be 600 (or stricter).');}
+            $input=json_decode((string)file_get_contents($path),true,8,JSON_THROW_ON_ERROR);
+        }elseif(isset($options['credentials-stdin'])){
+            $wire=fgets(STDIN,8193);if($wire===false||strlen($wire)>8192){throw new \InvalidArgumentException('Provide one bounded JSON credential object on standard input.');}
+            $input=json_decode($wire,true,8,JSON_THROW_ON_ERROR);
+        }else{
+            if(!function_exists('stream_isatty')||!stream_isatty(STDIN)){throw new \InvalidArgumentException('Use --credentials-stdin or --credentials-file with private JSON {name,email,password}; never pass passwords as CLI arguments.');}
+            fwrite(STDOUT,"Administrator name: ");$name=trim((string)fgets(STDIN,321));
+            fwrite(STDOUT,"Administrator email: ");$email=trim((string)fgets(STDIN,256));
+            fwrite(STDOUT,"Administrator password (hidden): ");
+            if(PHP_OS_FAMILY==='Windows'){
+                // ReadKey(true) suppresses echo; the password travels only through this private pipe.
+                $script='$ErrorActionPreference="Stop"; [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false); $b=New-Object Text.StringBuilder; while($true){$k=[Console]::ReadKey($true); if($k.Key -eq "Enter"){break}; if($k.Key -eq "Backspace"){if($b.Length -gt 0){[void]$b.Remove($b.Length-1,1)}} elseif(-not [char]::IsControl($k.KeyChar)){[void]$b.Append($k.KeyChar)}; if($b.Length -gt 72){throw "Password exceeds the supported bound."}}; [Console]::Out.Write($b.ToString())';
+                $pipes=[];$process=proc_open(['powershell.exe','-NoProfile','-NonInteractive','-Command',$script],[0=>STDIN,1=>['pipe','w'],2=>STDERR],$pipes);
+                if(!is_resource($process)){throw new \LogicException('Secure terminal input unavailable; use private stdin or file input.');}
+                $password=stream_get_contents($pipes[1],257);fclose($pipes[1]);$exit=proc_close($process);fwrite(STDOUT,"\n");
+                if($exit!==0||!is_string($password)||strlen($password)>256){throw new \LogicException('Secure terminal input failed; use private stdin or file input.');}
+            }else{
+                $before=[];$code=0;exec('stty -g',$before,$code);if($code!==0||!isset($before[0])){throw new \LogicException('Secure terminal input unavailable; use private stdin or file input.');}
+                exec('stty -echo');
+                try{$password=rtrim((string)fgets(STDIN,256),"\r\n");}
+                finally{exec('stty '.escapeshellarg($before[0]));fwrite(STDOUT,"\n");}
+            }
+            $input=compact('name','email','password');
+        }
+        if(!is_array($input)||array_diff(array_keys($input),['name','email','password'])
+            ||!is_string($input['name']??null)||trim($input['name'])===''||strlen($input['name'])>320||preg_match('/[\x00-\x1f\x7f]/',$input['name'])
+            ||!is_string($input['email']??null)||strlen($input['email'])>254||!filter_var($input['email'],FILTER_VALIDATE_EMAIL)){
+            throw new \InvalidArgumentException('Provide a valid administrator name, email and password using private input.');
+        }
+        AuthService::passwordHash($input['password']??null,$input['password']??null);
+        $input['name']=trim($input['name']);$input['email']=strtolower(trim($input['email']));
+        return $input;
+    }
+
+    private static function page(): string
+    {
+        return <<<'PHP'
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="<?= $e($settings['seo_description']) ?>">
+<title><?= $e($title) ?> | <?= $e($settings['app_name']) ?></title>
+<link rel="stylesheet" href="/admin/assets/framework.css"><link rel="stylesheet" href="/admin/assets/admin.css"></head>
+<body><a class="skip" href="#content">Skip to content</a><header><?php if($settings['logo']!==null): ?><img src="/admin/branding/logo" alt="Application logo" width="48" height="48"><?php endif; ?><strong><?= $e($settings['app_name']) ?></strong><?php if($auth->user!==null): ?><details><summary><?= $e($auth->user['name']) ?></summary><a href="/admin/profile">My profile</a></details><?php endif; ?></header>
+<?php if($auth->user!==null): ?><nav aria-label="Administration">
+<?php foreach(['/admin'=>'Dashboard','/admin/users'=>'Users','/admin/roles'=>'Roles','/admin/permissions'=>'Permissions','/admin/settings'=>'Settings','/admin/audit'=>'Audit','/admin/profile'=>'My profile'] as $url=>$label): ?>
+<a href="<?= $e($url) ?>"><?= $e($label) ?></a><?php endforeach; ?>
+<form method="post" action="/admin/logout"><input type="hidden" name="_token" value="<?= $e($auth->csrf) ?>"><button>Sign out</button></form></nav><?php endif; ?>
+<main id="content"><nav aria-label="Breadcrumb"><a href="/admin">Admin</a> / <span aria-current="page"><?= $e($title) ?></span></nav><h1><?= $e($title) ?></h1><?php if($notice): ?><p role="status"><?= $e($notice) ?></p><?php endif; ?><?= $admin_body ?></main>
+<footer>Powered by Corevia | <?= $e($settings['timezone']) ?></footer></body></html>
+PHP;
+    }
+}

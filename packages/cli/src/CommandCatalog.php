@@ -13,8 +13,8 @@ final class CommandCatalog
     public static function entries(string $base): array
     {
         $names = explode(' ', 'about help list serve routes modules doctor test upgrade:check update:check config:cache cache:clear flow:list flow:run flow:show flow:inspect flow:retry flow:resume realtime:start realtime:stop worker:start worker:dispatch app:new app:upgrade app:graph app:compile app:verify app:inspect extension:check starter:auth starter:ai starter:upgrade hosting:prepare hosting:check deploy:check release:check openapi:export contract:compile db:status db:check db:migrate migration:status migration:up migration:down auth:migrate auth:outbox auth:roles mail:work mail:status mail:migrate coordination:migrate queue:status queue:dispatch queue:work');
-        $names = [...$names, 'profile:list', 'profile:show', 'route:list'];
-        foreach (['module','action','flow','event','migration'] as $kind) { $names[] = 'make:' . $kind; }
+        $names = [...$names, 'profile:list', 'profile:show', 'route:list', 'test:app', 'seed:run', 'admin:install', 'starter:admin', 'admin:status', 'flow:validate'];
+        foreach (['module','action','flow','event','migration','controller','model','view','layout','request','middleware','route','service','job','command','test','seeder','factory','policy','resource','component','crud'] as $kind) { $names[] = 'make:' . $kind; }
         $result = [];
         foreach ([...$names, ...array_keys(self::ALIASES)] as $name) {
             $result[$name] = ['description'=>self::description($name),'options'=>self::options($name),'arguments'=>self::arguments($name)];
@@ -63,7 +63,7 @@ final class CommandCatalog
         }
         return match ($name) {
             'flow:retry'=>['min'=>2,'max'=>2],
-            'help','db:check','db:migrate'=>['min'=>0,'max'=>1],
+            'help','db:check','db:migrate','test:app','seed:run','flow:validate'=>['min'=>0,'max'=>1],
             default=>['min'=>0,'max'=>0],
         };
     }
@@ -71,12 +71,26 @@ final class CommandCatalog
     private static function options(string $name): array
     {
         if (str_starts_with($name, 'make:')) {
-            return match (substr($name, 5)) {
+            $kind=substr($name,5);
+            $mvc=['module'=>'value','dry-run'=>'flag'];
+            $specific=match($kind) {
+                'crud'=>['fields'=>'value','table'=>'value','web'=>'flag','api'=>'flag','stack'=>'value','timestamps'=>'flag','model'=>'flag','controller'=>'flag','migration'=>'flag','requests'=>'flag','views'=>'flag','routes'=>'flag','tests'=>'flag',...array_fill_keys(['no-model','no-controller','no-migration','no-requests','no-views','no-routes','no-tests'],'flag')],
+                'controller'=>['resource'=>'flag','api'=>'flag','model'=>'value'],
+                'model'=>['fields'=>'value','table'=>'value','migration'=>'flag','timestamps'=>'flag'],
+                'view'=>['layout'=>'value','stack'=>'value'],
+                'layout'=>['preset'=>'value','stack'=>'value'],
+                'route'=>['resource'=>'value','controller'=>'value','action'=>'value','method'=>'value','prefix'=>'value','name'=>'value','middleware'=>'value','api'=>'flag'],
+                'request','service','test','seeder','factory','policy','resource'=>['model'=>'value','fields'=>'value'],
+                'middleware','job','command','component'=>[],
+                default=>null,
+            };
+            if ($specific!==null) { return [...$mvc,...$specific]; }
+            return match ($kind) {
                 'module'=>['depends'=>'value','profiles'=>'value','priority'=>'value','disabled'=>'flag','dry-run'=>'flag'],
                 'action'=>['module'=>'value','dry-run'=>'flag'],
                 'flow'=>['module'=>'value','action'=>'value','dry-run'=>'flag'],
                 'migration'=>['module'=>'value','create'=>'value','table'=>'value','fields'=>'value','add'=>'flag','timestamps'=>'flag','dry-run'=>'flag'],
-                default=>['dry-run'=>'flag'],
+                default=>['module'=>'value','model'=>'value','fields'=>'value','table'=>'value','resource'=>substr($name,5)==='route'?'value':'flag','api'=>'flag','web'=>'flag','migration'=>'flag','layout'=>'value','preset'=>'value','stack'=>'value','controller'=>'value','action'=>'value','method'=>'value','prefix'=>'value','name'=>'value','middleware'=>'value','dry-run'=>'flag'],
             };
         }
         if (str_starts_with($name, 'migration:') || isset(self::ALIASES[$name])) {
@@ -84,6 +98,8 @@ final class CommandCatalog
         }
         $values = match ($name) {
             'serve','realtime:start'=>['host','port'],
+            'admin:install','starter:admin'=>['stack','layout','theme','primary-color','secondary-color','credentials-file'],
+            'route:list'=>['method','module','name','path'],
             'doctor'=>['port'],
             'flow:run'=>['input','key'],
             'flow:resume'=>['event'],
@@ -108,6 +124,7 @@ final class CommandCatalog
         };
         $flags = match ($name) {
             'app:new','starter:ai','hosting:prepare'=>['dry-run'],
+            'admin:install','starter:admin'=>['dry-run','credentials-stdin'],
             'app:upgrade'=>['offline','dry-run'],
             'starter:auth'=>['dry-run','check'],
             'contract:compile'=>['check'],

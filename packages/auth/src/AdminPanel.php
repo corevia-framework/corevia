@@ -1,0 +1,511 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Corevia\Auth;
+
+use Corevia\Core\{ApplicationFiles, Corevia};
+use Corevia\Http\{ApiResponse, Request, Response, ResourceFlash, Router, View};
+use Corevia\Persistence\{DataValidation, SqlConnection};
+
+/** Shared implementation behind an application-owned admin controller and views. */
+class AdminPanel
+{
+    public function __construct(protected readonly Corevia $app, protected readonly AdminRepository $data,
+        protected readonly IdentityStore $store, protected readonly AuthService $auth) {}
+
+    public static function services(Corevia $app, array $definition): void
+    {
+        if ($app->container->has(AdminRepository::class)) { return; }
+        $path=ApplicationFiles::path($app->basePath,$definition['database']??'',true);
+        $db=SqlConnection::connect(['driver'=>'sqlite','database'=>$path]);
+        $db->execute('PRAGMA busy_timeout=5000');
+        $repository=$definition['repository']??AdminRepository::class;
+        if($repository!==AdminRepository::class){ApplicationFiles::applicationClass($app->basePath,$repository);}
+        $data=new $repository($db);
+        if(!$data instanceof AdminRepository){throw new \LogicException('Admin data model must extend AdminRepository.');}
+        $app->container->set(AdminRepository::class,$data);
+        if(!$app->container->has(AuthService::class)){
+            if(is_file($app->basePath.'/config/auth.php')){
+                $settings=require $app->basePath.'/config/auth.php';
+                $manager=$app->container->has(\Corevia\Persistence\DatabaseManager::class)?$app->container->get(\Corevia\Persistence\DatabaseManager::class):new \Corevia\Persistence\DatabaseManager($app->config->get('database',[]));
+                $store=AuthStores::configured($settings,$manager);
+                $mfa=($settings['mfa']??false)?new MfaService($store,SecretBox::fromFile($settings['key_file'])):null;
+                $auth=new AuthService($store,$settings['url'],$settings['registration']??false,mfa:$mfa,rememberTtl:$settings['remember_ttl']??2592000);
+            }else{
+                $identity=ApplicationFiles::path($app->basePath,$definition['identity_database']??'',true);
+                $authDb=SqlConnection::connect(['driver'=>'sqlite','database'=>$identity]);$authDb->execute('PRAGMA busy_timeout=5000');
+                $store=new SqlAuthStore($authDb,'cv_admin_auth');
+                $auth=new AuthService($store,getenv('APP_URL')?:'http://localhost:8081',false);
+            }
+            $app->container->set(IdentityStore::class,$store);$app->container->set(AuthStore::class,$store);
+            $app->container->set(AuthService::class,$auth);
+        }
+        if(!$app->container->has(IdentityStore::class)){throw new \LogicException('Admin requires an IdentityStore-compatible auth adapter.');}
+        $roles=$data->roles();
+        $settings=is_file($app->basePath.'/config/auth.php')?require $app->basePath.'/config/auth.php':[];
+        foreach($settings['roles']??[] as $name=>$permissions){
+            if(isset($roles[$name])&&$name!=='superadmin'){throw new \LogicException('Admin role conflicts with an existing application role.');}
+            $roles[$name]??=$permissions;
+        }
+        $app->container->set(Gate::class,new Gate($app->container->get(IdentityStore::class),$roles,static fn():array=>$data->roles()+($settings['roles']??[])));
+    }
+
+    public static function register(Corevia $app, Router $router, array $definition): void
+    {
+        self::services($app,$definition);
+        $class=ApplicationFiles::applicationClass($app->basePath,$definition['controller']??'');
+        if(!is_subclass_of($class,self::class)){throw new \InvalidArgumentException('Admin controller must extend AdminPanel.');}
+        $controller=$app->container->get($class);
+        $router->get('/admin/branding/logo',[$controller,'branding']);
+        $router->get('/admin/assets/admin.css',fn():Response=>new Response($controller->stylesheet(),200,['Content-Type'=>'text/css; charset=utf-8','X-Content-Type-Options'=>'nosniff']));
+        $asset=ApplicationFiles::path($app->basePath,$definition['asset']??'',true);
+        $router->get('/admin/assets/framework.css',fn():Response=>new Response((string)file_get_contents($asset),200,['Content-Type'=>'text/css; charset=utf-8','X-Content-Type-Options'=>'nosniff']));
+        if($app->container->has(View::class)){
+        $storage=getenv('COREVIA_STORAGE')?:$app->basePath.'/storage';
+        $secretFile=$storage.'/web-signing.secret';
+        if(is_link($storage)||is_link($secretFile)||!is_file($secretFile)){throw new \LogicException('A private web signing key is required before mounting admin forms.');}
+        $flash=new ResourceFlash(trim((string)file_get_contents($secretFile)),str_starts_with($app->container->get(AuthService::class)->origin,'https://'));
+        $router->group('/admin',static function(Router $routes) use($controller):void {
+            foreach ([
+                ['GET','/login','login'],['POST','/login','login'],['POST','/logout','logout'],
+                ['GET','','dashboard'],['GET','/profile','profile'],['POST','/profile','profile'],
+                ['GET','/users','users'],['GET','/users/create','userForm'],['POST','/users','saveUser'],
+                ['GET','/users/{id}/edit','userForm'],['POST','/users/{id}','saveUser'],['POST','/users/{id}/delete','deleteUser'],
+                ['GET','/roles','roles'],['POST','/roles','saveRole'],['POST','/roles/{id}/delete','deleteRole'],
+                ['GET','/permissions','permissions'],['GET','/settings','settings'],['POST','/settings','settings'],
+                ['GET','/audit','audit'],['POST','/settings/logo','logo'],
+            ] as [$method,$path,$action]){
+                $route=$routes->add($method,$path,[$controller,$action]);
+                $route->owner='admin';$route->handlerName=$controller::class.'::'.$action;
+            }
+        },[new SessionMiddleware($app->container->get(AuthService::class)),$flash]);
+        }
+        $router->resourceApiPrefix('/admin/api');
+        $router->group('/admin/api',static function(Router $routes) use($controller):void {
+            foreach ([
+                ['GET','/users','users'],['POST','/users','saveUser'],['GET','/users/{id}','userForm'],
+                ['PUT','/users/{id}','saveUser'],['PATCH','/users/{id}','saveUser'],['DELETE','/users/{id}','deleteUser'],
+                ['GET','/roles','roles'],['POST','/roles','saveRole'],['PUT','/roles/{id}','saveRole'],['DELETE','/roles/{id}','deleteRole'],
+                ['GET','/permissions','permissions'],['GET','/settings','settings'],['PATCH','/settings','settings'],['GET','/audit','audit'],['POST','/settings/logo','logo'],
+            ] as [$method,$path,$action]) {
+                $route=$routes->add($method,$path,[$controller,$action]);$route->owner='admin';$route->handlerName=$controller::class.'::'.$action;$route->api=true;
+            }
+        },[new SessionMiddleware($app->container->get(AuthService::class))]);
+    }
+
+    protected function context(Request $request): AuthContext
+    {
+        $auth=$request->attributes['auth']??null;
+        if(!$auth instanceof AuthContext){throw new AuthFailure('UNAUTHENTICATED','Sign in again.',401);}
+        return $auth;
+    }
+
+    protected function api(Request $request): bool { return str_starts_with($request->path,'/admin/api/'); }
+
+    protected function allow(Request $request, string $permission): AuthContext
+    {
+        $auth=$this->context($request);
+        $member=$auth->user===null?null:$this->data->member($auth->user['id']);
+        if($member===null||!$member['active']){throw new AuthFailure('FORBIDDEN','An active administrator account is required.',403);}
+        $granted=false;$roles=$this->data->roles();
+        foreach($member['roles'] as $role){if(in_array($permission,$roles[$role]??[],true)){$granted=true;}}
+        if(!$granted||!$this->app->container->get(Gate::class)->allows($auth,$permission)){
+            throw new AuthFailure('FORBIDDEN','This operation is not authorized.',403);
+        }
+        return $auth;
+    }
+
+    protected function execute(Request $request, callable $work): Response
+    {
+        try{return $work();}
+        catch(DataValidation $error){
+            if($this->api($request)){return ApiResponse::error('VALIDATION','Check these fields.',422,$error->errors);}
+            return $this->page($request,'Check these fields',$this->errors($error->errors).$this->retryForm($request),422);
+        }catch(AuthFailure $error){
+            if($this->api($request)){return ApiResponse::error($error->errorCode,$error->getMessage(),$error->status);}
+            if($this->context($request)->user===null&&$request->path!=='/admin/login'){return Response::redirect('/admin/login');}
+            return $this->page($request,'Request unavailable','<p role="alert">'.View::escape($error->getMessage()).'</p>'.$this->retryForm($request),$error->status);
+        }catch(\JsonException){return ApiResponse::error('INVALID_JSON','Use a valid JSON object.',400);}
+        catch(\PDOException $error){
+            if(in_array($error->errorInfo[0]??'',['23000','23505'],true)){
+                return $this->api($request)?ApiResponse::error('CONFLICT','The record conflicts with existing data.',409):$this->page($request,'Record conflict','<p>Check the unique email or role name.</p>',409);
+            }
+            throw $error;
+        }
+    }
+
+    protected function input(Request $request, array $allowed): array
+    {
+        $input=$request->input();unset($input['_token'],$input['_method']);
+        if(array_diff(array_keys($input),$allowed)){throw new DataValidation(['form'=>['not_writable']]);}
+        return $input;
+    }
+
+    private function csrf(Request $request): string { return '<input type="hidden" name="_token" value="'.View::escape($this->context($request)->csrf).'">'; }
+    private function errors(array $errors): string
+    {
+        $html='<div role="alert"><ul>';
+        foreach($errors as $field=>$messages){$html.='<li>'.View::escape($field.': '.implode(', ',$messages)).'</li>';}
+        return $html.'</ul></div>';
+    }
+    private function field(string $key, string $label, mixed $value='', string $type='text'): string
+    {
+        return '<label>'.View::escape($label).'<input name="'.View::escape($key).'" type="'.View::escape($type).'" value="'.View::escape(is_scalar($value)?$value:'').'"></label>';
+    }
+    private function select(string $key, string $label, array $choices, string $value): string
+    {
+        $html='<label for="admin-'.View::escape($key).'">'.View::escape($label).'</label><select id="admin-'.View::escape($key).'" name="'.View::escape($key).'">';
+        foreach($choices as $choice){$html.='<option value="'.View::escape($choice).'"'.($choice===$value?' selected':'').'>'.View::escape($choice).'</option>';}
+        return $html.'</select>';
+    }
+    private function checks(string $key, array $choices, array $values): string
+    {
+        $html='<fieldset><legend>'.View::escape(ucfirst($key)).'</legend>';
+        foreach($choices as $choice){$html.='<label><input type="checkbox" name="'.View::escape($key).'[]" value="'.View::escape($choice).'"'.(in_array($choice,$values,true)?' checked':'').'> '.View::escape($choice).'</label>';}
+        return $html.'</fieldset>';
+    }
+
+    protected function page(Request $request,string $title,string $content,int $status=200): Response
+    {
+        $settings=$this->data->settings();
+        $auth=$this->context($request);
+        $view=$this->app->container->get(View::class);
+        return Response::html($view->render('admin.page',['title'=>$title,'settings'=>$settings,'admin_body'=>new \Corevia\Http\TrustedHtml($content),'auth'=>$auth,'notice'=>$request->attributes['resource_notice']??null]),$status);
+    }
+
+    private function redirect(Request $request,string $path,string $code='updated'):Response
+    {
+        $response=Response::redirect($path,303);$flash=$request->attributes['resource_flash']??null;
+        return $flash instanceof ResourceFlash?$flash->set($response,$code):$response;
+    }
+
+    public function login(Request $request): Response
+    {
+        return $this->execute($request,function()use($request):Response {
+            if($request->method==='POST'){
+                $next=$this->auth->login($request,$this->context($request));
+                $member=$this->data->member($next->user['id']);
+                if($member===null||!$member['active']){
+                    $this->auth->logout($next);throw new AuthFailure('CREDENTIALS','Account is not authorized for administration.',403);
+                }
+                $this->data->audit($next->user['id'],'auth.login',$next->user['id']);
+                return Response::redirect('/admin',303)->withCookie($next->cookie());
+            }
+            return $this->page($request,'Administrator sign in',$this->loginForm($request));
+        });
+    }
+    private function loginForm(Request $request): string
+    {
+        return '<form method="post" action="/admin/login">'.$this->csrf($request).$this->field('email','Email','','email').$this->field('password','Password','','password').$this->field('code','Authenticator code (if configured)').'<button>Sign in</button></form>';
+    }
+    public function logout(Request $request): Response
+    {
+        return Response::redirect('/admin/login',303)->withCookie($this->auth->logout($this->context($request)));
+    }
+
+    public function dashboard(Request $request): Response
+    {
+        return $this->execute($request,function()use($request):Response{
+            $this->allow($request,'admin.dashboard');$html='<section class="metrics" aria-label="Database totals">';
+            $counts=$this->data->counts();
+            if($this->store instanceof IdentityDirectory){$counts=array_replace($counts,$this->store->directorySummary());}
+            foreach($counts as $label=>$count){$html.='<article><h2>'.View::escape(str_replace('_',' ',$label)).'</h2><p>'.View::escape($count).'</p></article>';}
+            $html.='</section><section><h2>Recent activity</h2><ul>';
+            $canAudit=$this->app->container->get(Gate::class)->allows($this->context($request),'admin.audit.read');
+            foreach($canAudit?array_slice($this->data->events([])['data'],0,5):[] as $event){$html.='<li>'.View::escape($event['action'].' | '.gmdate('c',(int)$event['created'])).'</li>';}
+            $html.='</ul><a href="/admin/audit">View audit log</a></section>';
+            return $this->page($request,'Dashboard',$html);
+        });
+    }
+
+    private function userFields(Request $request,array $row=[]): string
+    {
+        return $this->field('name','Name',$row['name']??'').$this->field('email','Email',$row['email']??'','email')
+            .$this->field('password','New password (12+ characters; blank preserves existing)','','password')
+            .$this->select('active','Account access',['1','0'],isset($row['active'])?(string)(int)$row['active']:'1')
+            .$this->checks('roles',array_keys($this->data->roles()),$row['roles']??[]);
+    }
+
+    private function user(string $id): array
+    {
+        $identity=$this->store->userById($id)??throw new AuthFailure('NOT_FOUND','User not found.',404);
+        $security=$this->store->state('user:'.$id);$member=$this->data->member($id);
+        return ['id'=>$id,'name'=>$identity['name'],'email'=>$identity['email'],'active'=>!($security['disabled']??false)&&!isset($security['lifecycle_deletion'])&&($member['active']??true),'roles'=>$member['roles']??[]];
+    }
+
+    private function directory(array $query):array
+    {
+        // Reuse the established bounded query validation and directory adapter boundary.
+        $validated=$this->data->users($query);
+        if(!$this->store instanceof IdentityDirectory){throw new \LogicException('The identity adapter must implement IdentityDirectory.');}
+        $page=$this->store->directory($validated['page'],$validated['per_page'],$query['q']??'');
+        foreach($page['data'] as &$row){$member=$this->data->member($row['id']);$row['roles']=$member['roles']??[];$row['active']=$row['active']&&($member['active']??true);}
+        return $page;
+    }
+
+    public function users(Request $request): Response
+    {
+        return $this->execute($request,function()use($request):Response{
+            $this->allow($request,'admin.users.read');$page=$this->directory($request->attributes['query']??[]);
+            if($this->api($request)){$data=$page['data'];unset($page['data']);return ApiResponse::data($data,200,$page);}
+            $html='<a href="/admin/users/create">Create user</a><form method="get">'.$this->field('q','Search email',$request->attributes['query']['q']??'').'<button>Search</button></form><table><thead><tr><th>Name</th><th>Email</th><th>Active</th><th>Roles</th><th>Actions</th></tr></thead><tbody>';
+            foreach($page['data'] as $user){
+                $id=View::escape($user['id']);
+                $html.='<tr><td>'.View::escape($user['name']).'</td><td>'.View::escape($user['email']).'</td><td>'.($user['active']?'Yes':'No').'</td><td>'.View::escape(implode(', ',$user['roles'])).'</td><td><a href="/admin/users/'.$id.'/edit">Edit</a><form method="post" action="/admin/users/'.$id.'/delete">'.$this->csrf($request).'<button>Delete user</button></form></td></tr>';
+            }
+            return $this->page($request,'Users',$html.'</tbody></table>'.$this->pagination('/admin/users',$page,$request->attributes['query']??[]));
+        });
+    }
+
+    public function userForm(Request $request, ?string $id=null): Response
+    {
+        return $this->execute($request,function()use($request,$id):Response{
+            $this->allow($request,$this->api($request)?'admin.users.read':'admin.users.write');
+            $row=$id===null?[]:$this->user($id);
+            if($this->api($request)){return ApiResponse::data($row);}
+            return $this->page($request,$id===null?'Create user':'Edit user','<form method="post" action="/admin/users'.($id===null?'':'/'.View::escape($id)).'">'.$this->csrf($request).$this->userFields($request,$row).'<button>Save user</button></form>');
+        });
+    }
+
+    public function saveUser(Request $request, ?string $id=null): Response
+    {
+        return $this->execute($request,function()use($request,$id):Response{
+            $actor=$this->allow($request,'admin.users.write')->user['id'];
+            $input=$this->input($request,['name','email','password','active','roles']);
+            $before=$id===null?[]:$this->user($id);
+            $name=$input['name']??$before['name']??'';$email=$input['email']??$before['email']??'';
+            if (!is_string($email)) { throw new DataValidation(['email'=>['invalid']]); }
+            $email=strtolower(trim($email));
+            $active=$input['active']??$before['active']??true;
+            $roles=$input['roles']??($request->method==='PATCH'?($before['roles']??[]):[]);
+            if(!is_string($name)||trim($name)===''||strlen($name)>320||preg_match('/[\x00-\x1f\x7f]/',$name)||strlen($email)>254||!filter_var($email,FILTER_VALIDATE_EMAIL)||!in_array($active,[true,false,0,1,'0','1'],true)||!is_array($roles)||!array_is_list($roles)||count(array_filter($roles,'is_string'))!==count($roles)||array_diff($roles,array_keys($this->data->roles()))){
+                throw new DataValidation(['user'=>['invalid_name_email_active_or_roles']]);
+            }
+            if($roles!==($before['roles']??[])){$this->allow($request,'admin.roles.write');}
+            $password=$input['password']??'';
+            $hash=$password===''?null:AuthService::passwordHash($password,$password);
+            if($id===null&&$hash===null){throw new DataValidation(['password'=>['required']]);}
+            $user=$this->data->locked(function()use($actor,$id,$name,$email,$active,$roles,$hash):array {
+                if($id!==null){
+                    if($this->data->member($id)===null){$existing=$this->user($id);$this->data->saveMember($existing,[],$existing['active']);}
+                    $this->data->protect($actor,$id,$roles,(bool)$active);
+                }
+                if($id===null){
+                    $user=$this->store->createUser($email,trim($name),$hash)??throw new AuthFailure('CONFLICT','Email is already registered.',409);
+                }else{
+                    $adminRoles=array_keys($this->data->roles());
+                    $old=$this->store->userById($id)??throw new AuthFailure('NOT_FOUND','Identity not found.',404);
+                    $change=$this->store->changeIdentity($id,$old['auth_version'],static function(array &$user,array &$state)use($name,$email,$hash,$roles,$active,$adminRoles):IdentityChange {
+                        $user['name']=trim($name);$user['email']=$email;if($hash!==null){$user['password_hash']=$hash;}
+                        $state['roles']=array_values(array_unique([...array_diff($state['roles']??[],$adminRoles),...$roles]));$state['disabled']=!(bool)$active;
+                        return new IdentityChange(null,true);
+                    });
+                    $user=$change['user'];
+                }
+                if($id===null){
+                    (new Gate($this->store,$this->data->roles()))->assign($user['id'],$roles);
+                    if (!(bool)$active) {
+                        $fresh=$this->store->userById($user['id']);
+                        $this->store->changeIdentity($user['id'],$fresh['auth_version'],static function(array &$row,array &$state):IdentityChange{$state['disabled']=true;return new IdentityChange(null,true);});
+                    }
+                }
+                $this->data->saveMember($user,$roles,(bool)$active);
+                $this->data->audit($actor,$id===null?'users.create':'users.update',$user['id']);
+                return $this->data->member($user['id']);
+            });
+            return $this->api($request)?ApiResponse::data($user,$id===null?201:200):$this->redirect($request,'/admin/users');
+        });
+    }
+
+    public function deleteUser(Request $request,string $id): Response
+    {
+        return $this->execute($request,function()use($request,$id):Response {
+            $actor=$this->allow($request,'admin.users.write')->user['id'];
+            $this->data->locked(function()use($actor,$id):void {
+                $existing=$this->user($id);
+                if($this->app->container->has(AccountLifecycle::class)||(is_file($this->app->basePath.'/config/auth.php')&&((require $this->app->basePath.'/config/auth.php')['lifecycle_service']??null)!==null)||isset($this->store->state('user:'.$id)['lifecycle_deletion'])){throw new AuthFailure('LIFECYCLE_REQUIRED','Use the configured account lifecycle service to delete this account safely.',409);}
+                if($this->data->member($id)===null){$this->data->saveMember($existing,[],$existing['active']);}
+                $this->data->protect($actor,$id,[],false,true);
+                $user=$this->store->userById($id)??throw new AuthFailure('NOT_FOUND','Identity not found.',404);
+                $this->store->changeIdentity($id,$user['auth_version'],static fn(array &$row,array &$state):IdentityChange=>new IdentityChange(null,true,true));
+                $this->data->db->table('cv_admin_users')->where('id',$id)->delete();
+                $this->data->audit($actor,'users.delete',$id);
+            });
+            return $this->api($request)?new Response('',204):$this->redirect($request,'/admin/users');
+        });
+    }
+
+    public function roles(Request $request): Response
+    {
+        return $this->execute($request,function()use($request):Response{
+            $this->allow($request,'admin.roles.read');$roles=$this->data->roles();
+            if($this->api($request)){return ApiResponse::data($roles);}
+            $html='';
+            foreach($roles as $name=>$permissions){
+                $html.='<article><h2>'.View::escape($name).'</h2>';
+                if($name==='superadmin'){$html.='<p>Protected system role</p></article>';continue;}
+                $html.='<form method="post" action="/admin/roles">'.$this->csrf($request).$this->field('name','Role name',$name).$this->checks('permissions',AdminRepository::PERMISSIONS,$permissions).'<button>Save permissions</button></form><form method="post" action="/admin/roles/'.View::escape($name).'/delete">'.$this->csrf($request).'<button>Delete role</button></form></article>';
+            }
+            $html.='<h2>Create role</h2><form method="post" action="/admin/roles">'.$this->csrf($request).$this->field('name','Role name').$this->checks('permissions',AdminRepository::PERMISSIONS,[]).'<button>Create role</button></form>';
+            return $this->page($request,'Roles',$html);
+        });
+    }
+
+    public function saveRole(Request $request, ?string $id=null): Response
+    {
+        return $this->execute($request,function()use($request,$id):Response{
+            $actor=$this->allow($request,'admin.roles.write')->user['id'];$input=$this->input($request,['name','permissions']);
+            $name=$id??$input['name']??'';
+            if(is_file($this->app->basePath.'/config/auth.php')){
+                $legacy=require $this->app->basePath.'/config/auth.php';
+                if(is_string($name)&&isset($legacy['roles'][$name])){throw new DataValidation(['name'=>['reserved_application_role']]);}
+            }
+            $permissions=$input['permissions']??[];
+            if(!is_string($name)||!is_array($permissions)){throw new DataValidation(['role'=>['invalid']]);}
+            $this->data->locked(function()use($actor,$name,$permissions):void{$this->data->role($name,$permissions);$this->data->audit($actor,'roles.save',$name);});
+            return $this->api($request)?ApiResponse::data(['name'=>$name,'permissions'=>$permissions]):$this->redirect($request,'/admin/roles');
+        });
+    }
+
+    public function deleteRole(Request $request,string $id): Response
+    {
+        return $this->execute($request,function()use($request,$id):Response{
+            $actor=$this->allow($request,'admin.roles.write')->user['id'];
+            $this->data->locked(function()use($actor,$id):void{$this->data->role($id,[],true);$this->data->audit($actor,'roles.delete',$id);});
+            return $this->api($request)?new Response('',204):$this->redirect($request,'/admin/roles');
+        });
+    }
+
+    public function permissions(Request $request): Response
+    {
+        return $this->execute($request,function()use($request):Response{
+            $this->allow($request,'admin.roles.read');
+            if($this->api($request)){return ApiResponse::data(AdminRepository::PERMISSIONS);}
+            return $this->page($request,'Known permissions','<ul>'.implode('',array_map(static fn($p)=>'<li>'.View::escape($p).'</li>',AdminRepository::PERMISSIONS)).'</ul><p>Assign these explicit permissions through Roles.</p>');
+        });
+    }
+
+    public function settings(Request $request): Response
+    {
+        return $this->execute($request,function()use($request):Response{
+            $write=!in_array($request->method,['GET','HEAD'],true);$actor=$this->allow($request,$write?'admin.settings.write':'admin.settings.read')->user['id'];
+            if($write){
+                $input=$this->input($request,['app_name','theme','layout','primary','secondary','timezone','contact_email','seo_description','sender_name','sender_email']);
+                $this->data->locked(function()use($actor,$input):void{$this->data->saveSettings($input);$this->data->audit($actor,'settings.update','application');});
+                if(!$this->api($request)){return $this->redirect($request,'/admin/settings');}
+            }
+            $settings=$this->data->settings();
+            if($this->api($request)){return ApiResponse::data($settings);}
+            return $this->page($request,'Settings',$this->settingsForm($request,$settings));
+        });
+    }
+
+    private function settingsForm(Request $request,array $settings): string
+    {
+        $html='<form method="post" action="/admin/settings">'.$this->csrf($request);
+        foreach(['app_name'=>'Application name','timezone'=>'Timezone','contact_email'=>'Contact email','seo_description'=>'SEO description','sender_name'=>'Mail sender display name','sender_email'=>'Mail sender address'] as $key=>$label){$html.=$this->field($key,$label,$settings[$key]??'');}
+        return $html.$this->select('theme','Theme',['teal','blue','dark'],$settings['theme']??'teal').$this->select('layout','Navigation',['sidebar','topnav'],$settings['layout']??'sidebar')
+            .$this->field('primary','Primary color',$settings['primary']??'#0f766e','color').$this->field('secondary','Secondary color',$settings['secondary']??'#263238','color').'<p>SMTP credentials belong in private environment variables.</p><button>Save settings</button></form><form method="post" action="/admin/settings/logo" enctype="multipart/form-data">'.$this->csrf($request).'<label>Logo (PNG/JPEG/WebP, 32KiB, 1024px maximum)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label><button>Upload logo</button></form>';
+    }
+
+    public function profile(Request $request): Response
+    {
+        return $this->execute($request,function()use($request):Response{
+            $context=$this->allow($request,'admin.profile');$user=$this->store->userById($context->user['id']);
+            if($request->method==='POST'){
+                $this->auth->confirm($request,$context);$input=$this->input($request,['name','current_password','password','password_confirmation','code']);
+                $name=$input['name']??$user['name'];
+                if(!is_string($name)||trim($name)===''||strlen($name)>320||preg_match('/[\x00-\x1f\x7f]/',$name)){throw new DataValidation(['name'=>['invalid']]);}
+                $hash=($input['password']??'')===''?null:AuthService::passwordHash($input['password'],$input['password_confirmation']??null);
+                $result=$this->store->changeIdentity($user['id'],$user['auth_version'],static function(array &$row,array &$state)use($name,$hash):IdentityChange{$row['name']=trim($name);if($hash!==null){$row['password_hash']=$hash;}return new IdentityChange(null,true);});
+                $member=$this->data->member($user['id']);$this->data->saveMember($result['user'],$member['roles'],$member['active']);
+                $this->data->audit($user['id'],'profile.update',$user['id']);
+                $next=$this->auth->replaceSession($context,$result['user'],true);
+                return $this->redirect($request,'/admin/profile')->withCookie($next->cookie());
+            }
+            return $this->page($request,'My profile','<form method="post" action="/admin/profile">'.$this->csrf($request).$this->field('name','Name',$user['name']).$this->field('current_password','Current password','','password')
+                .$this->field('password','New password','','password').$this->field('password_confirmation','Confirm new password','','password').$this->field('code','Authenticator code (if configured)').'<button>Save profile</button></form>');
+        });
+    }
+
+    public function audit(Request $request): Response
+    {
+        return $this->execute($request,function()use($request):Response{
+            $this->allow($request,'admin.audit.read');$page=$this->data->events($request->attributes['query']??[]);
+            if($this->api($request)){$data=$page['data'];unset($page['data']);return ApiResponse::data($data,200,$page);}
+            $html='<table><thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead><tbody>';
+            foreach($page['data'] as $row){$html.='<tr><td>'.View::escape(gmdate('c',(int)$row['created'])).'</td><td>'.View::escape($row['actor']).'</td><td>'.View::escape($row['action']).'</td><td>'.View::escape($row['target']).'</td></tr>';}
+            return $this->page($request,'Audit log',$html.'</tbody></table>'.$this->pagination('/admin/audit',$page,[]));
+        });
+    }
+
+    private function pagination(string $path,array $page,array $query): string
+    {
+        $html='<nav aria-label="Pagination"><p>Page '.View::escape($page['page']).' of '.View::escape($page['last_page']).'; '.View::escape($page['total']).' records</p>';
+        foreach([-1=>'Previous',1=>'Next'] as $step=>$label){$next=$page['page']+$step;if($next<1||$next>$page['last_page']){continue;}$html.='<a href="'.View::escape($path.'?'.http_build_query([...$query,'page'=>$next])).'">'.$label.'</a> ';}
+        return $html.'</nav>';
+    }
+
+    private function retryForm(Request $request): string
+    {
+        if(in_array($request->method,['GET','HEAD'],true)){return '';}
+        if($request->path==='/admin/login'){return $this->loginForm($request);}
+        $input=$request->input();
+        $safe=[];
+        foreach($input as $key=>$value){
+            if(in_array($key,['name','email','active','app_name','theme','layout','primary','secondary','timezone','contact_email','seo_description','sender_name','sender_email'],true)&&is_string($value)){$safe[$key]=substr($value,0,500);}
+        }
+        if(isset($input['roles'])&&is_array($input['roles'])){$safe['roles']=array_values(array_intersect(array_filter($input['roles'],'is_string'),array_keys($this->data->roles())));}
+        $input=$safe;
+        if($request->path==='/admin/settings'){return $this->settingsForm($request,[...$this->data->settings(),...array_intersect_key($input,$this->data->settings())]);}
+        if(preg_match('~^/admin/users(?:/[a-f0-9]{32})?$~D',$request->path)){
+            return '<form method="post" action="'.View::escape($request->path).'">'.$this->csrf($request).$this->userFields($request,$input).'<button>Save user</button></form>';
+        }
+        return '<p><a href="/admin">Back to dashboard</a></p>';
+    }
+
+    public function logo(Request $request): Response
+    {
+        return $this->execute($request,function()use($request):Response{
+            $actor=$this->allow($request,'admin.settings.write')->user['id'];
+            $file=$request->attributes['uploads']['logo']??null;
+            if(!$file instanceof \Corevia\Http\UploadedFile){throw new DataValidation(['logo'=>['required']]);}
+            $directory=ApplicationFiles::path($this->app->basePath,'storage/admin/branding');
+            try{$name=$file->image($directory);}catch(\InvalidArgumentException){throw new DataValidation(['logo'=>['use_png_jpeg_webp_max_32kib_1024px']]);}
+            $old=$this->data->settings()['logo'];
+            try{
+                $this->data->locked(function()use($actor,$name):void{
+                    $settings=$this->data->settings();$settings['logo']=$name;
+                    $this->data->db->table('cv_admin_settings')->where('id',1)->update(['payload'=>json_encode($settings,JSON_THROW_ON_ERROR)]);
+                    $this->data->audit($actor,'branding.update','application');
+                });
+            }catch(\Throwable $error){unlink($directory.'/'.$name);throw $error;}
+            if(is_string($old)&&preg_match('/^[a-f0-9]{32}\\.(png|jpg|webp)$/D',$old)){
+                $path=ApplicationFiles::path($this->app->basePath,'storage/admin/branding/'.$old);
+                if(is_file($path)){unlink($path);}
+            }
+            return $this->redirect($request,'/admin/settings');
+        });
+    }
+
+    public function branding(): Response
+    {
+        $name=$this->data->settings()['logo'];
+        if(!is_string($name)||!preg_match('/^[a-f0-9]{32}\\.(png|jpg|webp)$/D',$name)){return new Response('',404);}
+        $path=ApplicationFiles::path($this->app->basePath,'storage/admin/branding/'.$name,true);
+        $type=match(pathinfo($name,PATHINFO_EXTENSION)){'png'=>'image/png','jpg'=>'image/jpeg',default=>'image/webp'};
+        return new Response((string)file_get_contents($path),200,['Content-Type'=>$type,'X-Content-Type-Options'=>'nosniff','Cache-Control'=>'public, max-age=300']);
+    }
+
+    public function stylesheet(): string
+    {
+        $s=$this->data->settings();$dark=$s['theme']==='dark';$primary=$s['primary'];
+        $secondary=$s['secondary'];
+        $bg=$dark?'#0f172a':($s['theme']==='blue'?'#eff6ff':'#f0fdfa');$surface=$dark?'#1e293b':'#ffffff';$text=$dark?'#f8fafc':'#183146';
+        $css=":root{--primary:$primary;--bg:$bg;--surface:$surface;--text:$text;--secondary:$secondary}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui}header,nav{padding:1rem;background:var(--primary);color:white}a{color:var(--primary)}nav a,header a{color:white;display:inline-block;padding:.5rem}main{padding:1.5rem;max-width:80rem;margin:auto}article,form,fieldset{padding:1rem;background:var(--surface);border-radius:.5rem}label{display:block;margin:.7rem 0}input,select,button{font:inherit;padding:.5rem;max-width:100%}button{cursor:pointer;background:var(--primary);color:white;border:1px solid}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid #94a3b8}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:1rem}:focus-visible{outline:3px solid #f59e0b}.skip{position:absolute;left:-9999px}.skip:focus{position:static}footer{padding:1rem;border-top:2px solid var(--secondary)}fieldset label{display:inline-block;margin:.4rem}input[type=checkbox]{width:auto}@media(max-width:700px){main{padding:.5rem}table{display:block;overflow:auto}}";
+        if($s['layout']==='sidebar'){$css.="@media(min-width:900px){body{padding-left:15rem}body>nav{position:fixed;left:0;top:0;bottom:0;width:15rem}nav a{display:block}}";}
+        if($dark){$css.='main a{color:#5eead4}';}
+        return $css;
+    }
+}

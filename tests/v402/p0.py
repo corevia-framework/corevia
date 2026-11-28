@@ -158,3 +158,6 @@ assert value('fixture:inspect','hello','--limit','3')=={'message':'hello','limit
 run('fixture:inspect','hello','--limit=bad',good=False)
 run('fixture:inspect',good=False)
 print(json.dumps({'passed':True,'checks':checks,'extensions_and_preview':True}))
+
+from support import cleanup
+print(json.dumps({'fixtures_removed': cleanup(ROOT, BASE)}))

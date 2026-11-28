@@ -59,13 +59,32 @@ final class SqlConnection
         $quote=match($this->driver()){'mysql'=>'`','sqlite','pgsql'=>'"',default=>throw new \LogicException('Use raw prepared SQL for this PDO driver.')};
         return $quote.$name.$quote;
     }
+    public function begin(): void
+    {
+        if ($this->pdo->inTransaction()) { throw new \LogicException('An explicit transaction is already active; use transaction() for savepoints.'); }
+        $this->pdo->beginTransaction();
+    }
+    public function commit(): void
+    {
+        if (!$this->pdo->inTransaction()) { throw new \LogicException('No transaction is active.'); }
+        $this->pdo->commit();
+    }
+    public function rollback(): void
+    {
+        if (!$this->pdo->inTransaction()) { throw new \LogicException('No transaction is active.'); }
+        $this->pdo->rollBack();
+    }
     public function transaction(callable $work): mixed
     {
         $nested=$this->pdo->inTransaction(); $savepoint='cv_'.bin2hex(random_bytes(8));
         if ($nested) { $this->pdo->exec('SAVEPOINT '.$savepoint); } else { $this->pdo->beginTransaction(); }
         try { $result=$work($this); if ($nested) { $this->pdo->exec('RELEASE SAVEPOINT '.$savepoint); } else { $this->pdo->commit(); } return $result; }
         catch (\Throwable $error) {
-            if ($this->pdo->inTransaction()) { if ($nested) { $this->pdo->exec('ROLLBACK TO SAVEPOINT '.$savepoint); $this->pdo->exec('RELEASE SAVEPOINT '.$savepoint); } else { $this->pdo->rollBack(); } }
+            try {
+                if ($this->pdo->inTransaction()) { if ($nested) { $this->pdo->exec('ROLLBACK TO SAVEPOINT '.$savepoint); $this->pdo->exec('RELEASE SAVEPOINT '.$savepoint); } else { $this->pdo->rollBack(); } }
+            } catch (\Throwable) {
+                // Keep the original business/driver exception; rollback cannot guarantee recovery of a lost connection.
+            }
             throw $error;
         }
     }

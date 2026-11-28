@@ -6,6 +6,8 @@ Branch: feature/v4.0.2-completion; clean isolated worktree at storage/v402-works
 The user-authorized locked specification supersedes the local CODEX.md historical V2 branch suggestion. No push, tag, release or remote credential change is authorized.
 Packagist checked: corevia-framework/corevia is registered as project; previous v4.0.1 preparation wording is outdated.
 
+Current checkpoint: P0 implemented and committed; P1 implemented with local acceptance below. P2 and final release gates remain in progress. No publication is authorized.
+
 ## Initial audit (before implementation)
 
 | Item | Existing implementation evidence | Real gap | Planned modification | Test / status |
@@ -202,3 +204,61 @@ Audit was committed before feature changes (0e28e0f).
 P0 local runtime: PHP 8.3.35, Python 3.13.14. Existing kernel suite: 14/14 passed.
 Linux/PowerShell interactive terminal coverage and final 8.2/8.4 matrix are not yet claimed; CI execution will remain pending while pushes are prohibited.
 P1/P2 remain unimplemented at this phase boundary. No remote push, tag or publication occurred.
+
+## P1 implementation checkpoint
+
+This is a phase checkpoint, not a release-ready declaration. The original audit above
+is retained as historical evidence of the missing baseline behavior.
+
+| Feature | Implementation | Measured evidence | State |
+| --- | --- | --- | --- |
+| make:controller | MvcGenerator; ResourceController; native DI/typed request and ID binding | Manual and aggregate HTTP create/list/show/update/delete | DONE |
+| make:model | DataModel over existing RecordRepository/Query; declared schema, typed hydration, decimal normalization, writable allowlist, optional timestamps, live tenant guards | SQLite lifecycle/constraints/savepoints/tenant tests; HTTP fixtures | DONE |
+| make:migration | Existing P0 generator/runner; timestamp generation uses one sampled instant; SQLite ADD UNIQUE uses an explicit index and reverse order | P0 61 command checks; data-views test | DONE |
+| make:view | Escaped scoped PHP templates; actual JSX for React | Manual workflow round trip, component runtime and layout tests | DONE |
+| make:layout | Sidebar/topnav PHP layouts with prebuilt stack assets, licenses and explicit asset routes; JSX layout for React | Native PHP templates, asset requests, legacy web suite | DONE |
+| make:request | FormRequest with existing nested validator and model schema | HTTP 400/422, field coercion, mass-assignment and direct generated-request invocation | DONE |
+| make:middleware | Existing Middleware interface and resource permission policy | Direct generated middleware/policy denial test | DONE |
+| make:route | Explicit JSON fragments, native groups/names/middleware, structural collision detection, rich route:list | Manual and aggregate route boot; reserved legacy paths protected | DONE |
+| make:service | Model-backed DI service | Actual create/find/update/delete from generated service | DONE |
+| make:job | Registered deterministic pure job handler | Direct invocation; queue supervision integration belongs to P2 | DONE (generator) |
+| make:command | ApplicationCommand with explicit metadata and input bounds | Generated command execution/help; no silent discovery | DONE |
+| make:test | Registered isolated SQLite model lifecycle and mass-assignment test | test:app runs generated tests | DONE |
+| make:seeder | Development-only explicit seeding through model/factory | seed:run writes actual records; no production seeding | DONE |
+| make:factory | Shared deterministic schema-matching sample values and overrides | Generated seeder and generated model lifecycle tests | DONE |
+| make:policy | Existing Gate/AuthContext/TenantScope boundary | Generated policy denial; admin role/authority tests | DONE |
+| make:resource | Explicit output allowlist and recursive credential/authority redaction | Direct serializer invocation and HTTP output | DONE |
+| make:component | Escaped PHP partial | Actual View render/XSS assertion | DONE |
+| make:crud | Same individual generator methods and whole-plan owned rollback; web/API, optional controls | 76 CLI/HTTP checks, manual workflow and generated runtime helpers | DONE |
+| Validation and responses | Nullable/date/enum/range rules; bounded sorting/filtering/pagination; opt-in resource API envelopes | Data/validation tests, 201/200/204/404/409/422 and malformed-input handling | DONE |
+| Workflow diagnostics | FlowValidator and flow:validate; registration ownership retained; retry definition fence | Invalid definitions fail before effects; old flow tests pass | DONE; branch targets are P2 |
+| Explicit SQL transactions | begin/commit/rollback, existing nested savepoints, original exception preservation | Existing data suite plus data-views tests | DONE |
+| Layout inheritance | ViewFrame sections/yields, trusted HTML marker, scoped partials and existing PHP renderer compatibility | Escaped scalar sections, nested layouts, missing/cyclic/path rejection | DONE |
+| admin:install | One invocation, explicit migrations, secure first account, app-owned files, owned rollback and resumable receipt | Fresh Bootstrap 76 HTTP/CLI checks; legacy Tailwind 78; no Node installation | DONE |
+| Admin identity directory | Optional IdentityDirectory on SQL/JSON/snapshot adapters; safe profiles only | Existing unrelated JSON account appears; auth config and legacy roles preserved | DONE |
+| Admin auth/security | Existing AuthService/IdentityStore/Gate; cookie CSRF, account disable, role-write separation, last-admin/self guards, current role maps | API/page denial matrix, invalid escalation, session revocation/password rotation/logout | DONE |
+| Admin persistence | Users, roles/known permissions, settings/themes/branding/sender metadata, redacted audit | Real DB counts and mutations; Chrome PNG upload and SVG/nested-upload rejection | DONE |
+| Admin UI | Real pages, menus, breadcrumbs, notices, responsive layouts, prebuilt assets | Chrome desktop/mobile and three persisted themes; six screenshots in admin guide | DONE |
+| Frontend compatibility | Existing auth starters retained; PHP Bootstrap/Tailwind admin; real JSX generation | Existing auth/AI three-stack fixtures passed in P0; current admin browser matrix passes | DONE for supported combinations |
+
+Local P1 gate results: complete PHP test command passed; 440 PHP files linted;
+Composer strict validation passed; P0 61 checks and generated-app 76 checks passed.
+The final expanded admin matrix passed 76 checks (fresh Bootstrap) and 78 (existing
+JSON auth + Tailwind), plus real Chrome acceptance for each.
+
+The first expanded session fixture attempted to deep-copy a CookieJar lock; this
+test-harness defect was corrected by copying cookie values. Final session-revocation
+checks pass. Earlier browser label and template encoding defects were corrected and
+the browser acceptance rerun. No failed final result is being counted as a pass.
+
+CI includes the new CLI/HTTP suites in the PHP 8.2/8.3/8.4 matrix and browser acceptance
+in the existing browser job. These changes have not been pushed, so GitHub CI is pending.
+The final local three-version matrix, refreshed archive/install/upgrades and P2 work
+are not yet declared complete at this checkpoint.
+
+Interactive terminal password entry is implemented with hidden terminal input; measured
+automated bootstrap uses private standard input. Unix terminal behavior and live external
+database/provider environments are separate acceptance, not implied by local SQLite fixtures.
+Admin metadata explicitly requires pdo_sqlite; unrelated framework use remains PDO-free.
+A -n run confirms the actionable admin preflight failure and successful database-free
+validation/layout tests. React admin/CRUD are rejected explicitly, not represented by fake UI.

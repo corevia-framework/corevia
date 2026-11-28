@@ -11,6 +11,7 @@ final class ScaffoldGenerator
 {
     private ScaffoldPlan $plan;
     private array $manifest;
+    private array $migrationNames = [];
 
     public function __construct(private readonly string $basePath)
     {
@@ -19,6 +20,21 @@ final class ScaffoldGenerator
     }
 
     public function generate(string $kind, string $name, array $options): array
+    {
+        $this->stage($kind, $name, $options);
+        return $this->finish(isset($options['dry-run']));
+    }
+
+    public function changes(): ScaffoldPlan { return $this->plan; }
+    public function declarations(): array { return $this->manifest; }
+    public function declare(string $section, string $key, array $value): void { if(isset($this->manifest[$section][$key])){throw new \LogicException('Duplicate application declaration: '.$key);} $this->manifest[$section][$key] = $value; }
+    public function finish(bool $preview = false, ?callable $verify = null): array
+    {
+        $this->plan->json('config/scaffolds.json', $this->manifest);
+        return $this->plan->apply($preview, $verify);
+    }
+
+    public function stage(string $kind, string $name, array $options): void
     {
         $allowed = match ($kind) {
             'module' => ['disabled','depends','priority','profiles','dry-run'],
@@ -32,8 +48,7 @@ final class ScaffoldGenerator
         if ($kind === 'module') { $this->module($name, $options); }
         elseif ($kind === 'migration') { $this->migration($name, $options); }
         else { $this->moduleMember($kind, $name, $options); }
-        $this->plan->json('config/scaffolds.json', $this->manifest);
-        return $this->plan->apply(isset($options['dry-run']));
+
     }
 
     public static function snake(string $name): string
@@ -68,7 +83,7 @@ final class ScaffoldGenerator
         if ($module === null) { return ['directory'=>'app','namespace'=>'App','views'=>'resources/views','module'=>null]; }
         ApplicationFiles::identifier($module);
         $entry = $this->manifest['modules'][$module] ?? throw new \InvalidArgumentException('Unknown module: ' . $module . '. Run make:module first.');
-        $file = ApplicationFiles::path($this->basePath, $entry['manifest'], true);
+        $file = ApplicationFiles::path($this->basePath, $entry['manifest'], !$this->plan->contains($entry['manifest']));
         return ['directory'=>str_replace('\\','/',dirname($entry['manifest'])),'namespace'=>substr($entry['class'],0,(int)strrpos($entry['class'],'\\')),
             'views'=>'resources/views/modules/' . strtolower($module),'module'=>$module,'file'=>$file,'relative'=>$entry['manifest'],'entry'=>$entry];
     }
@@ -77,7 +92,7 @@ final class ScaffoldGenerator
     {
         $scope = $this->scope($options['module'] ?? null);
         if ($scope['module'] === null) { throw new \InvalidArgumentException('Choose --module for automatic action/flow registration; legacy unqualified generation remains available.'); }
-        $data = ApplicationFiles::json($scope['file']);
+        $data = $this->plan->contains($scope['relative']) ? json_decode($this->plan->content($scope['relative']), true, 64, JSON_THROW_ON_ERROR) : ApplicationFiles::json($scope['file']);
         $public = $data['id'] . '.' . self::snake($name);
         if (strlen($public) > 128) { throw new \InvalidArgumentException('Public action/flow name exceeds 128 characters.'); }
         $group = $kind === 'action' ? 'Actions' : 'Flows';
@@ -105,7 +120,11 @@ final class ScaffoldGenerator
         if ($table === null && preg_match('/^Create(.+)Table$/D', $name, $match)) { $table = self::snake($match[1]); }
         if (!is_string($table)) { throw new \InvalidArgumentException('Provide --create=table or --table=table --add with explicit fields.'); }
         $schema = SchemaDefinition::parse($options['fields'] ?? 'name:string');
-        $id = gmdate('YmdHis') . sprintf('%06d', (int)((microtime(true) - floor(microtime(true))) * 1000000)) . '_' . self::snake($name);
+        $key=$directory.'/'.$name;
+        if(isset($this->migrationNames[$key])){throw new \LogicException('Migration name is already planned: '.$name);}
+        $this->migrationNames[$key]=true;
+        $instant=\DateTimeImmutable::createFromFormat('U.u',sprintf('%.6F',microtime(true)),new \DateTimeZone('UTC'));
+        $id=$instant->setTimezone(new \DateTimeZone('UTC'))->format('YmdHisu').'_' . self::snake($name);
         $path = ApplicationFiles::path($this->basePath, $directory);
         foreach (is_dir($path) ? (glob($path . '/*.json') ?: []) : [] as $existing) {
             if (str_ends_with(basename($existing), '_' . self::snake($name) . '.json')) { throw new \LogicException('Migration name already exists: ' . $name); }

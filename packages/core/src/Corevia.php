@@ -176,6 +176,22 @@ final class Corevia
         $this->engine = new FlowEngine(new ActionRunner($this->container), $this->store, $this->events, $this->logger, $this->actions, $this->container->has(ParallelExecutor::class) ? $this->container->get(ParallelExecutor::class) : null);
     }
 
+    public function flowDiagnostics(?string $name=null): array
+    {
+        $reports=[];
+        foreach ($name===null?$this->flows:[$name=>$this->flow($name)] as $flow) {
+            $reports[$flow->name]=FlowValidator::inspect($flow,$this->actions,$this->container->has(ParallelExecutor::class));
+            foreach($this->registry->contexts() as $context){
+                if(($context->registeredFlows[$flow->name]??null)!==$flow){continue;}
+                $reports[$flow->name]['owner']=$context->module;
+                $class=$this->registry->moduleClass($context->module);
+                $file=$class===null?false:(new \ReflectionClass($class))->getFileName();
+                $reports[$flow->name]['source']=$file===false?null:str_replace('\\','/',str_starts_with($file,$this->basePath)?substr($file,strlen($this->basePath)+1):$file);
+            }
+        }
+        return ['valid'=>!in_array(false,array_column($reports,'valid'),true),'flows'=>$reports];
+    }
+
     public function flows(): array
     {
         return $this->flows;

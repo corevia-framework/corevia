@@ -62,3 +62,6 @@ for version in ['4.0.0','4.0.1']:
     print('PASS actual V'+version+' edited-app upgrade, persisted flow/idempotency/migrations, rollback and fork refusal')
 
 print(json.dumps({'passed':True,'historical_versions':['4.0.0','4.0.1'],'artifacts':str(base)}))
+
+from support import cleanup
+print(json.dumps({'fixtures_removed': cleanup(ROOT, base)}))

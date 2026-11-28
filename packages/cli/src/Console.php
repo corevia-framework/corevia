@@ -23,6 +23,10 @@ final readonly class Console
             [$arguments, $options] = CommandCatalog::parse($argv, $this->basePath);
             $command = array_shift($arguments);
             $argv = [$argv[0], $command, ...$arguments];
+            if (in_array($command,['admin:install','starter:admin','admin:status'],true)) {
+                $installer=new AdminInstaller($this->basePath);
+                $this->print($command==='admin:status'?$installer->status():$installer->install($options));return 0;
+            }
             if ($command === 'list' || $command === 'help') {
                 echo CommandCatalog::help($this->basePath, $command === 'help' ? ($argv[2] ?? null) : null);
                 return 0;
@@ -38,14 +42,39 @@ final readonly class Console
                 if (is_int($output)) { return $output; }
                 $this->print($output); return 0;
             }
+            if (in_array($command,['test:app','seed:run'],true)) {
+                if ($command==='seed:run' && (getenv('APP_ENV')?:'development')==='production') { throw new \LogicException('Development seed examples cannot run in production.'); }
+                $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);$app=$runtime['app'];
+                try {
+                    $runtime['router']->routes();
+                    $section=$command==='test:app'?'tests':'seeders';
+                    $entries=\Corevia\Core\ApplicationFiles::manifest($this->basePath)[$section];
+                    if (isset($argv[2])) { $entries=[$argv[2]=>$entries[$argv[2]]??throw new \InvalidArgumentException('Unknown application declaration.')]; }
+                    $results=[];
+                    foreach ($entries as $name=>$entry) {
+                        $class=\Corevia\Core\ApplicationFiles::applicationClass($this->basePath,$entry['class']??'');
+                        $results[$name]=$command==='test:app'?$class::run():$app->container->get($class)->run();
+                    }
+                    $this->print(['passed'=>true,'results'=>$results]);return 0;
+                } finally { $app->shutdown(); }
+            }
             if (in_array($command, ['migration:status','migration:up','migration:down'], true)) {
                 $this->print(MigrationPaths::run($this->basePath, $command, $options));
+                return 0;
+            }
+            if (in_array($command, array_map(static fn($kind)=>'make:'.$kind, ['controller','model','view','layout','request','middleware','route','service','job','command','test','seeder','factory','policy','resource','component','crud']), true)) {
+                $this->print((new MvcGenerator($this->basePath))->generate(substr($command,5),$argv[2]??'', $options));
                 return 0;
             }
             if (in_array($command, ['make:module','make:migration'], true)
                 || in_array($command, ['make:action','make:flow'], true) && isset($options['module'])) {
                 $this->print((new ScaffoldGenerator($this->basePath))->generate(substr($command, 5), $argv[2] ?? '', $options));
                 return 0;
+            }
+            if($command==='flow:validate'){
+                $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);
+                try{$report=$runtime['app']->flowDiagnostics($argv[2]??null);$this->print($report);return $report['valid']?0:1;}
+                finally{$runtime['app']->shutdown();}
             }
             if($command==='openapi:export'){
                 $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);
@@ -168,7 +197,15 @@ final readonly class Console
                 $this->print($artifact->summary());return 0;
             }
             if(in_array($command,['route:list','db:status','db:check','db:migrate'],true)){
-                if($command==='route:list'){$bootstrap=require $this->basePath.(getenv('COREVIA_PROFILE') || getenv('COREVIA_BUILD_ARTIFACT')?'/config/runtime.php':'/config/web.php');$runtime=$bootstrap($this->basePath);$app=$runtime['app'];$app->requireFeature('http');$this->print($runtime['router']->routes());return 0;}
+                if($command==='route:list'){$bootstrap=require $this->basePath.(getenv('COREVIA_PROFILE') || getenv('COREVIA_BUILD_ARTIFACT')?'/config/runtime.php':'/config/web.php');$runtime=$bootstrap($this->basePath);$app=$runtime['app'];$app->requireFeature('http');try {
+                    $routes=$runtime['router']->routes(true);
+                    foreach (['method','module','name','path'] as $filter) {
+                        if (!isset($options[$filter])) { continue; }
+                        $key=$filter==='module'?'owner':$filter;
+                        $routes=array_values(array_filter($routes,static fn($route)=>$filter==='method'?strtoupper($options[$filter])===$route[$key]:str_contains((string)($route[$key]??''),$options[$filter])));
+                    }
+                    $this->print($routes);return 0;
+                } finally { $app->shutdown(); }}
                 $environment=getenv('APP_ENV') ?: 'development';$storage=getenv('COREVIA_STORAGE') ?: $this->basePath.'/storage';
                 $configuration=ConfigRepository::load($this->basePath.'/config/settings',$environment,$storage.'/config-'.$environment.'.json');
                 $database=new DatabaseManager($configuration->get('database',[]));
@@ -197,12 +234,15 @@ final readonly class Console
             }
             if ($command === 'test') {
                 $status=0;$found=false;
-                foreach (['tests/run.php','tests/v2/kernel.php','tests/v2/flows.php','tests/v2/protocol.php','tests/v2/tooling.php','tests/v2/upgrade.php','tests/v2/diagnostics.php','tests/v2/security.php','tests/features/databases.php','tests/features/web.php','tests/v3/composition.php','tests/v3/scopes.php','tests/v3/units.php','tests/v3/artifact-boot.php','tests/v3/contracts.php','tests/v3/profiles.php','tests/v3/auth.php','tests/v3/auth-storage.php','tests/v3/auth-recovery.php','tests/v3/identity.php','tests/v3/mail.php','tests/v3/adapters.php','tests/v3/distributed.php','tests/v3/ai.php','tests/v3/services.php','tests/v3/release.php','tests/v3/operations.php','tests/v4/hosting-presets.php','tests/v4/workers.php','tests/v4/data.php','tests/v4/application-toolkit.php','tests/v4/api.php','tests/v4/catalog.php','tests/v4/tenants.php','tests/v4/reliability.php','tests/v4/webhooks.php','tests/v4/error-privacy.php','tests/v4/observability.php','tests/v4/cancellation.php','tests/v4/scheduler.php','tests/v4/resilience.php','tests/v4/connected.php','tests/v4/sync.php','tests/v4/ai-platform.php','tests/v4/knowledge.php','tests/v4/tools.php','tests/v4/human-tool-review.php','tests/v4/audit.php','tests/v4/service-accounts.php','tests/v4/account-lifecycle.php','tests/v4/organization-sso.php','tests/v4/passkey-storage.php'] as $test) {
+                foreach (['tests/run.php','tests/v2/kernel.php','tests/v2/flows.php','tests/v2/protocol.php','tests/v2/tooling.php','tests/v2/upgrade.php','tests/v2/diagnostics.php','tests/v2/security.php','tests/features/databases.php','tests/features/web.php','tests/v3/composition.php','tests/v3/scopes.php','tests/v3/units.php','tests/v3/artifact-boot.php','tests/v3/contracts.php','tests/v3/profiles.php','tests/v3/auth.php','tests/v3/auth-storage.php','tests/v3/auth-recovery.php','tests/v3/identity.php','tests/v3/mail.php','tests/v3/adapters.php','tests/v3/distributed.php','tests/v3/ai.php','tests/v3/services.php','tests/v3/release.php','tests/v3/operations.php','tests/v4/hosting-presets.php','tests/v4/workers.php','tests/v4/data.php','tests/v4/application-toolkit.php','tests/v4/api.php','tests/v4/catalog.php','tests/v4/tenants.php','tests/v4/reliability.php','tests/v4/webhooks.php','tests/v4/error-privacy.php','tests/v4/observability.php','tests/v4/cancellation.php','tests/v4/scheduler.php','tests/v4/resilience.php','tests/v4/connected.php','tests/v4/sync.php','tests/v4/ai-platform.php','tests/v4/knowledge.php','tests/v4/tools.php','tests/v4/human-tool-review.php','tests/v4/audit.php','tests/v4/service-accounts.php','tests/v4/account-lifecycle.php','tests/v4/organization-sso.php','tests/v4/passkey-storage.php','tests/v402/data-views.php','tests/v402/flow-validation.php'] as $test) {
                     if(!is_file($this->basePath.'/'.$test)){
                         if(is_dir($this->basePath.'/packages/core/src')){throw new \LogicException('Missing framework test entry point: '.$test);}
                         continue;
                     }$found=true;
                     passthru(escapeshellarg(PHP_BINARY).' '.escapeshellarg($this->basePath.'/'.$test),$code); if ($code!==0) { $status=1; }
+                }
+                if (\Corevia\Core\ApplicationFiles::manifest($this->basePath)['tests']!==[]) {
+                    $found=true;if($this->run([$argv[0],'test:app'])!==0){$status=1;}
                 }
                 if(!$found){throw new \LogicException('No test entry point found. Add tests/run.php to your application.');}
                 return $status;

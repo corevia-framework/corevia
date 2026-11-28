@@ -30,6 +30,12 @@ final class FlowEngine
             'state' => $state->jsonSerialize(), 'steps' => [], 'error' => null,
             'definition_hash' => $this->fingerprint($flow), 'next_step' => 0, 'timeline' => [], 'compensations' => [],
         ];
+        $validation=FlowValidator::inspect($flow,$this->actions,$this->parallel!==null);
+        if(!$validation['valid']){
+            $first=$validation['errors'][0];$run['status']='failed';$run['finished_at']=gmdate('c');
+            $run['error']=['code'=>$first['code'],'message'=>$first['message'],'retryable'=>false];
+            $run['validation']=$validation;
+        }
         $reserved = $this->store->begin($run, $idempotencyKey);
         if ($reserved['run_id'] !== $run['run_id']) {
             if ($reserved['input_hash'] !== $run['input_hash']) {
@@ -37,7 +43,7 @@ final class FlowEngine
             }
             return new FlowResult($reserved);
         }
-        return $this->advance($flow, $state, $run);
+        return $run['status']==='failed'?new FlowResult($run):$this->advance($flow, $state, $run);
     }
 
     private function advance(Flow $flow, State $state, array $run): FlowResult
@@ -224,6 +230,8 @@ final class FlowEngine
                 throw new \DomainException('Only failed non-critical steps can be retried.');
             }
             if (($run['compensations'] ?? []) !== []) { throw new \DomainException('Cannot retry a compensated run.'); }
+            if (($run['definition_hash']??null)!==$this->fingerprint($flow)){throw new \DomainException('FLOW_DEFINITION_CHANGED');}
+            if (!FlowValidator::inspect($flow,$this->actions,$this->parallel!==null)['valid']){throw new \DomainException('FLOW_INVALID');}
             [$record, $state] = $this->execute($step, new ($flow->stateClass)($run['state']), $run);
             $record['attempts'] += $run['steps'][$index]['attempts'];
             $run['steps'][$index] = $record;

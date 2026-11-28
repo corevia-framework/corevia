@@ -14,6 +14,19 @@ final class ScaffoldPlan
 
     public function __construct(private readonly string $basePath) {}
 
+    public function contains(string $relative): bool { return array_key_exists($relative, $this->files); }
+    public function content(string $relative): string { return $this->files[$relative] ?? throw new \OutOfBoundsException('File is not in the generation plan.'); }
+
+    /** Installer recovery only: reuse a receipt-owned, byte-identical artifact. */
+    public function reuse(string $relative, string $content, string $expectedHash): void
+    {
+        $path=ApplicationFiles::path($this->basePath,$relative);
+        if (!is_file($path)) { $this->create($relative,$content); return; }
+        if (!hash_equals($expectedHash,hash_file('sha256',$path)) || file_get_contents($path)!==$content) {
+            throw new \LogicException('Refusing to adopt an edited recovery artifact: '.$relative);
+        }
+    }
+
     public function create(string $relative, string $content): void
     {
         $path = ApplicationFiles::path($this->basePath, $relative);
@@ -36,7 +49,7 @@ final class ScaffoldPlan
         $this->files[$relative] = json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
     }
 
-    public function apply(bool $preview = false): array
+    public function apply(bool $preview = false, ?callable $verify = null): array
     {
         $paths = array_keys($this->files);
         $report = ['preview' => $preview, 'files' => $paths, 'overwrites_user_php' => false];
@@ -81,6 +94,7 @@ final class ScaffoldPlan
                     } finally { if (is_file($temporary)) { unlink($temporary); } }
                 }
             }
+            if ($verify !== null) { $verify(); $report['runtime_verified'] = true; }
             return $report;
         } catch (\Throwable $error) {
             foreach (array_reverse($written) as $relative) {

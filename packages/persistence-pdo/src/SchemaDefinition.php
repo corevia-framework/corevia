@@ -30,7 +30,7 @@ final class SchemaDefinition
         foreach ($items as $item) {
             $parts = explode(':', trim($item));
             $name = self::identifier($parts[0] ?? '');
-            if (isset($schema[$name]) || in_array($name, ['id','created_at','updated_at'], true)) {
+            if (isset($schema[$name]) || in_array($name, ['id','created_at','updated_at','this'], true)) {
                 throw new \InvalidArgumentException('Duplicate or reserved field: ' . $name);
             }
             $type = $parts[1] ?? 'string';
@@ -83,8 +83,15 @@ final class SchemaDefinition
                 $down[$driver] = ['DROP TABLE ' . $quoted];
             } elseif ($operation === 'add') {
                 foreach ($schema as $name => $field) {
-                    $up[$driver][] = 'ALTER TABLE ' . $quoted . ' ADD COLUMN ' . self::column($name, $field, $driver);
+                    $column=$field;
+                    if($driver==='sqlite'&&($field['unique']??false)){$column['unique']=false;}
+                    $up[$driver][] = 'ALTER TABLE ' . $quoted . ' ADD COLUMN ' . self::column($name, $column, $driver);
                     $down[$driver][] = 'ALTER TABLE ' . $quoted . ' DROP COLUMN ' . self::quote($name, $driver);
+                    if($driver==='sqlite'&&($field['unique']??false)){
+                        $index='cv_u_'.substr(hash('sha256',$table.'.'.$name),0,32);
+                        $up[$driver][]='CREATE UNIQUE INDEX '.self::quote($index,$driver).' ON '.$quoted.' ('.self::quote($name,$driver).')';
+                        $down[$driver][]='DROP INDEX '.self::quote($index,$driver);
+                    }
                 }
                 $down[$driver] = array_reverse($down[$driver]);
             } else { throw new \InvalidArgumentException('Migration operation must be create or add.'); }

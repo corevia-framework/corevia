@@ -1,0 +1,161 @@
+# One-command admin installation
+
+The admin starter is application code backed by real identity and metadata stores.
+It does not install a CRM, ERP or CMS. The PHP Bootstrap and Tailwind variants include
+prebuilt assets and their license notices; neither requires Node or an external CDN.
+React admin is deliberately rejected with instructions to use the authenticated API,
+rather than installing a nonfunctional dashboard.
+
+## Install
+
+On a fresh eligible web application with PHP 8.2+ and pdo_sqlite:
+
+~~~sh
+php corevia admin:install
+~~~
+
+The same invocation asks for name, email and a hidden strong password, creates the required
+schema and first administrator, registers routes, and prints the verified login URL.
+Passwords must contain at least 12 characters and at most 72 bytes. They are never CLI
+arguments, generated defaults, console output or source files.
+
+~~~sh
+php corevia admin:install --layout=sidebar --theme=teal --stack=bootstrap
+php corevia admin:install --layout=topnav --primary-color="#087F8C" --secondary-color="#263238"
+php corevia admin:status
+php corevia serve --host=127.0.0.1 --port=8081
+~~~
+
+Open /admin/login using the configured APP_URL. Configure HTTPS APP_URL and secure hosting
+for production; existing AuthService production HTTPS/cookie checks still apply.
+Interactive password entry uses the connected terminal; automation should use one of:
+
+~~~sh
+php corevia admin:install --credentials-stdin
+php corevia admin:install --credentials-file=/private/path/bootstrap.json
+~~~
+
+The stdin form reads one JSON object on one line. The private JSON file contains name,
+email and password fields. Obtain the password from a secret manager or a hidden prompt.
+Do not put it in a shell command, Git, a public directory, a CI log or chat. On Unix,
+the credential file must have mode 600 or stricter. Delete your private bootstrap file
+after successful installation. The installer does not own or delete that input file.
+
+The installer checks the output plan and /admin route namespace before writing. Existing
+files are never force-overwritten. It checks assets, runtime registration and the login
+route within the installation rollback boundary. Database schema changes happen here,
+not during Composer installation or an HTTP request.
+
+## Generated application files and storage
+
+- app/Admin/AdminModule.php and module.json: explicit module registration.
+- app/Admin/Controllers/AdminController.php: application-owned controller extending the
+  tested admin runtime.
+- app/Admin/Models/AdminData.php: application-owned metadata repository.
+- app/Admin/database/admin-migrations: checksummed migrations executed by the existing
+  MigrationRunner against the private metadata connection.
+- resources/views/admin/page.php: editable semantic layout, breadcrumb, user menu and
+  navigation.
+- routes/generated/admin.json and config/scaffolds.json: explicit route and owner references.
+- public/assets/admin-framework.css and admin-LICENSES.txt: prebuilt selected-stack assets.
+- storage/admin/metadata.sqlite: roles, managed identity references, settings and audit.
+- storage/admin/identity.sqlite: fresh-app identities using existing SqlAuthStore.
+- storage/admin-installation.json: private installation stage and owned-file hashes.
+
+Storage is private and excluded from source distributions. Do not deploy storage under
+a public document root. Preserve it across deployments and back it up with the rest of
+your private application state.
+
+Admin metadata uses a dedicated SQLite connection. Existing application database URLs,
+credentials and driver configuration are preserved. Existing SQL, JSON and snapshot
+identity adapters are reused through their normal APIs. The built-in adapters implement
+the optional IdentityDirectory port so user management can show existing application
+accounts without reading auth internals from the admin layer. A custom adapter must
+implement that port before installation.
+
+The required admin schema is intentionally separate from the application's normal
+database/migrations directories: a routine app migrate must not accidentally apply admin
+metadata DDL to another database.
+
+## Real functions and authorization
+
+The dashboard displays current identity/role/audit counts. Recent audit details require
+audit permission. The panel includes:
+
+- Session-bound login/logout, profile name changes and password changes with current-password
+  confirmation, session regeneration and existing MFA checks when configured.
+- Searchable, paginated identity directory; real account creation, profile changes, disable/
+  reactivate, password changes, role assignments and account deletion.
+- Persistent roles with explicit known permissions. Superadmin is protected; wildcards,
+  unknown permissions and conflicting legacy application roles are rejected.
+- Persistent application name, logo, contact email, timezone, SEO description, mail sender
+  display name, sidebar/top navigation, teal/blue/dark themes and validated custom colors.
+- Audit records containing actor, action, target and time. Request bodies, passwords,
+  tokens and SMTP secrets are not logged.
+- Authenticated JSON administration at /admin/api/users, roles, permissions, settings and
+  audit. Cookie-authenticated writes require X-CSRF-Token, including DELETE.
+
+Both pages and API actions enforce server authorization. User-write permission alone
+does not grant the ability to assign roles; role changes require role-management permission.
+Self authority changes and removal of the final active super administrator fail with 409.
+Role permission reads use current metadata so revocation is respected in long-running
+processes too.
+
+Logo uploads accept actual PNG, JPEG or WebP files up to 32KiB and 1024 by 1024 pixels.
+They use server upload records, random private filenames and an explicit image response
+with nosniff. SVG and path/filename selection from client input are rejected.
+
+An application with a configured account lifecycle service must use that service for
+account deletion; admin deletion refuses to bypass retention, holds or application cleanup.
+Normal admin metadata operations do not replace that existing V4 subsystem.
+
+## Existing auth and recovery
+
+Install an auth starter before admin:install when you also want its public login/account
+screens. Existing auth settings and files are preserved. Promoting an existing email
+requires its current password; the installer does not overwrite its credential.
+Unrelated application role assignments remain intact.
+
+A fresh admin-only app has one identity store, not a second parallel registration system.
+A later starter:auth operation refuses to silently replace that store. Adopt/migrate the
+existing identity configuration explicitly, or choose auth-first when creating the app.
+
+Rerunning a completed installation does not create another administrator or reset passwords.
+Owned source hashes detect edits; modified admin files are reported and preserved.
+The private receipt records preparation/schema/account/completion stages. An interrupted
+installation can resume with matching owned files and the same verified bootstrap account.
+
+Source-file rollback only restores files the generation plan still owns. Database state
+and an external identity adapter have independent transactions; a failed cross-store
+operation must not be described as globally atomic. Inspect admin:status, preserve a backup
+and resume deliberately. Do not delete an existing identity/database to repair an install.
+
+## Evidence
+
+The automated HTTP suite tests a clean one-invocation install, login, live counts,
+user and role changes, permissions, settings, denied requests, CSRF, logout,
+idempotent rerun, interrupted-stage recovery and edited-file refusal. It also runs
+against an existing JSON auth starter and verifies that its configuration is unchanged.
+
+The optional Chrome suite performs real login, captures desktop/mobile screens, changes
+all three themes and reloads them, uploads a real PNG through multipart HTTP and rejects
+SVG. Run with the existing development Playwright installation configured through
+COREVIA_PLAYWRIGHT; this is a development test dependency only.
+
+See [the implementation report](IMPLEMENTATION_STATUS.md) for the exact measured results,
+screenshots and any acceptance checks not executed on this machine.
+
+## Captured browser screens
+
+These are screenshots of the actual isolated acceptance application with test-only identities
+and real SQLite-backed counts, not design mockups.
+
+![Admin sign in](images/admin-login.png)
+![Bootstrap desktop dashboard](images/admin-dashboard-desktop.png)
+![Mobile user directory](images/admin-users-mobile.png)
+![Teal settings](images/admin-theme-teal.png)
+![Blue settings](images/admin-theme-blue.png)
+![Dark settings](images/admin-theme-dark.png)
+
+Successful fixtures are removed by default. Set COREVIA_KEEP_FIXTURES=1 only when local
+inspection is needed; retained fixture databases remain private, ignored test data.

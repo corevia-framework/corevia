@@ -43,6 +43,7 @@ final readonly class AuthService
         if($record!==null){
             if(!is_string($record['csrf']??null) || !preg_match('/^[a-f0-9]{64}$/D',$record['csrf']) || !array_key_exists('user_id',$record)){throw new \RuntimeException('Invalid session record.');}
             $user=$record['user_id']===null?null:$this->store->userById($record['user_id']);
+            if ($user!==null && $this->store instanceof IdentityStore && ($this->store->state('user:'.$user['id'])['disabled']??false)===true) { return null; }
             if($record['user_id']===null || ($user!==null && ($record['user_version']??0)===($user['auth_version']??0))){return new AuthContext($digest,$record['csrf'],$user===null?null:self::user($user),null);}
         }
         if(!in_array($request->method,['GET','HEAD'],true)){return null;}
@@ -53,7 +54,8 @@ final readonly class AuthService
     {
         $origin=$request->header('origin');$referer=$request->header('referer');
         if(($origin!=='' && self::origin($origin)!==$this->origin) || ($origin==='' && $referer!=='' && self::origin($referer)!==$this->origin)){throw new AuthFailure('CSRF','Reload the page and try again.',419);}
-        $input=$request->input();$csrf=$request->header('x-csrf-token')?:($input['_token']??null);
+        $csrf=$request->header('x-csrf-token');
+        if($csrf===''){ $input=$request->input(); $csrf=$input['_token']??null; }
         if(!is_string($csrf) || !hash_equals($context->csrf,$csrf)){throw new AuthFailure('CSRF','Reload the page and try again.',419);}
     }
     private function limits(Request $request,string $operation,string $email):void
@@ -85,6 +87,7 @@ final readonly class AuthService
     public function authenticate(AuthContext $context,array $user,mixed $code=null,bool $remember=false):AuthContext
     {
         if($this->mfa===null && $this->store instanceof IdentityStore && isset($this->store->state('user:'.$user['id'])['mfa']['secret'])){throw new AuthFailure('MFA_UNAVAILABLE','Authenticator verification is unavailable.',503);}
+        if ($this->store instanceof IdentityStore && ($this->store->state('user:'.$user['id'])['disabled']??false)===true) { throw new AuthFailure('ACCOUNT_UNAVAILABLE','Account access is unavailable.',403); }
         $this->mfa?->verify($user,$code);return $this->replaceSession($context,$user,true,$remember);
     }
     /** Internal completion after a credential-checked identity transaction. */

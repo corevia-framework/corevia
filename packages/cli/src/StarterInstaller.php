@@ -31,6 +31,9 @@ final readonly class StarterInstaller
     public function install(string $stack,string $directory,bool $dryRun=false,bool $check=false):array
     {
         $root=realpath($directory);if($root===false || !is_file($root.'/corevia') || !is_file($root.'/autoload.php') || !FrameworkResources::hasPackage($root,'auth')){throw new \InvalidArgumentException('Install into an existing Corevia app with the auth package.');}
+        if(is_file($root.'/storage/admin-installation.json')&&!is_file($root.'/config/auth.php')){
+            throw new \LogicException('The admin installer already owns this application identity store. Install the auth starter before admin:install, or explicitly migrate the existing admin identity configuration; installing a second store would hide existing accounts.');
+        }
         $files=$this->files($stack);$hashes=[];foreach($files as $name=>$content){$hashes[$name]=hash('sha256',$content);}
         $marker='.corevia-auth-starter.json';$files[$marker]=CanonicalJson::encode(['format'=>1,'stack'=>$stack,'files'=>$hashes])."\n";
         foreach($files as $name=>$content){$path=$root;foreach(explode('/',$name) as $part){$path.='/'.$part;if(is_link($path)){throw new \LogicException('Starter output may not follow symlinks.');}}}
