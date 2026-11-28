@@ -34,7 +34,7 @@ middleware in app/Middleware; services in app/Services; jobs in app/Jobs; comman
 in app/Commands; tests in app/Tests; seeders/factories/policies/resources in their
 corresponding capitalized app directories. Views and layouts go under resources/views,
 and the card partial is resources/views/components/card.php. Migrations are ordered
-JSON declarations under database/migrations. The explicit private-free application
+JSON declarations under database/migrations. The explicit application
 manifest records registrations; normal commands do not scan arbitrary PHP directories.
 The invokable HealthController is reachable at /probe. The standalone Article model
 has no automatic route; generate a resource controller and route deliberately.

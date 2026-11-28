@@ -135,3 +135,7 @@ Transactions cover one connection; they do not make mail, HTTP, filesystem write
 different databases atomic.
 
 See [modules and migrations](modules-and-migrations.md) and [admin installation](admin.md).
+
+See the [22-command individual walkthrough](generator-walkthrough.md),
+[template/frontend guide](templates-and-frontends.md), [complete installed demo](demo.md)
+and [upgrade guide](upgrade.md).

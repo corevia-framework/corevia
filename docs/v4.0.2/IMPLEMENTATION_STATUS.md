@@ -6,7 +6,7 @@ Branch: feature/v4.0.2-completion; clean isolated worktree at storage/v402-works
 The user-authorized locked specification supersedes the local CODEX.md historical V2 branch suggestion. No push, tag, release or remote credential change is authorized.
 Packagist checked: corevia-framework/corevia is registered as project; previous v4.0.1 preparation wording is outdated.
 
-Current checkpoint: P0, P1 and P2 are implemented locally. Final versioned installation, upgrade and cross-version release gates remain in progress. No publication is authorized.
+Current checkpoint: P0, P1 and P2 are implemented with local cross-version, installation, upgrade and browser acceptance. See [REPORT.md](REPORT.md) for the final feature matrix, exact commands, test counts and deferred environments. The audit below preserves the original before-implementation findings. No publication is authorized.
 
 ## Initial audit (before implementation)
 

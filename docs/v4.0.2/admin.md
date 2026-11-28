@@ -151,7 +151,7 @@ all three themes and reloads them, uploads a real PNG through multipart HTTP and
 SVG. Run with the existing development Playwright installation configured through
 COREVIA_PLAYWRIGHT; this is a development test dependency only.
 
-See [the implementation report](IMPLEMENTATION_STATUS.md) for the exact measured results,
+See [the implementation report](REPORT.md) for the exact measured results,
 screenshots and any acceptance checks not executed on this machine.
 
 ## Captured browser screens
