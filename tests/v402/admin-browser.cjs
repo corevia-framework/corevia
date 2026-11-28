@@ -46,6 +46,25 @@ let activeBrowser;
   ]);
   if (await page.getByRole('heading', { name: 'Dashboard', exact: true }).count() !== 1) throw new Error('Real dashboard is missing.');
   await page.screenshot({ path: path.join(out, 'admin-dashboard-desktop.png'), fullPage: true });
+  for(const [route,title] of [['/admin','Dashboard'],['/admin/users','Users'],['/admin/roles','Roles'],['/admin/permissions','Known permissions'],['/admin/settings','Settings'],['/admin/audit','Audit log'],['/admin/profile','My profile']]){
+    for(const [device,width,height] of [['desktop',1365,900],['mobile',390,844]]){
+      await page.setViewportSize({width,height});
+      await page.goto(url+route);
+      await page.getByRole('heading',{name:title,exact:true}).waitFor();
+      if(await page.locator('body.admin-shell').count()!==1) throw new Error('Workspace shell missing: '+route);
+      if(await page.getByRole('navigation',{name:'Administration',exact:true}).locator('a[aria-current=page]').count()!==1) throw new Error('Active navigation missing: '+route);
+      if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw new Error('Workspace overflows '+device+': '+route);
+      if(route==='/admin/users'||route==='/admin/audit'){
+        if(await page.locator('.table-wrap table').count()!==1) throw new Error('Scrollable data table missing: '+route);
+      }
+      if(route==='/admin/profile'){
+        const input=await page.getByLabel('Name',{exact:true}).boundingBox();
+        if(!input||input.width<(device==='desktop'?500:200)) throw new Error('Profile fields are not full width.');
+      }
+      await page.screenshot({path:path.join(out,'workspace-'+route.split('/').pop()+'-'+device+'.png'),fullPage:true});
+    }
+  }
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url + '/admin/users');
   if (await page.getByRole('link', { name: 'Create user', exact: true }).count() !== 1) throw new Error('User management is missing.');
@@ -76,6 +95,10 @@ let activeBrowser;
     if (await page.getByLabel('Primary color', {exact:true}).inputValue() !== colors[0] || await page.getByLabel('Secondary color', {exact:true}).inputValue() !== colors[1]) throw new Error('Preset colors did not apply.');
     const css=await page.evaluate(()=>{const s=getComputedStyle(document.documentElement);return Object.fromEntries(['primary','bg','text','surface','on-primary','link'].map(k=>[k,s.getPropertyValue('--'+k).trim()]));});
     if(css.primary!==colors[0]||css.bg!==colors[2]) throw new Error('Preset CSS was not rendered.');
+    if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw new Error('Theme/layout overflows: '+theme);
+    const surfaces=await page.evaluate(()=>{const sidebar=document.querySelector('.admin-sidebar');return {nav:getComputedStyle(sidebar).backgroundColor,card:getComputedStyle(document.querySelector('.admin-content>form')).backgroundColor,body:getComputedStyle(document.body).color};});
+    if(surfaces.nav!==surfaces.card) throw new Error('Navigation should use the neutral surface: '+theme);
+
     if(contrast(css.primary,css['on-primary'])<4.5||contrast(css.text,css.surface)<4.5||contrast(css.text,css.bg)<4.5||contrast(css.link,css.surface)<4.5) throw new Error('Theme text contrast failed: '+theme);
     await page.screenshot({ path: path.join(out, 'admin-theme-' + theme + '.png'), fullPage: true });
   }
@@ -103,5 +126,5 @@ let activeBrowser;
   if (nested.status() !== 422) throw new Error('Nested multipart file field did not fail with validation.');
   if (errors.length) throw new Error(errors.join('\n'));
   await browser.close();
-  console.log(JSON.stringify({ passed: true, browser: 'Chrome', real_login: true, responsive_screenshots: 14, persisted_themes: 10, preset_contrast: true, custom_colors_preserved: true, multipart_logo: 'accepted_png_rejected_svg', evidence: out }));
+  console.log(JSON.stringify({ passed: true, browser: 'Chrome', real_login: true, responsive_screenshots: 28, workspace_pages: 7, persisted_themes: 10, preset_contrast: true, custom_colors_preserved: true, multipart_logo: 'accepted_png_rejected_svg', evidence: out }));
 })().catch(async error => { console.error(error.message); if(activeBrowser) await activeBrowser.close(); process.exitCode = 1; });

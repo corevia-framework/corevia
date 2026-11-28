@@ -97,7 +97,7 @@ try:
     page=request('GET','/admin/login')
     token=re.search('name="_token" value="([^"]+)"',page).group(1)
     page=request('POST','/admin/login',{'_token':token,'email':credentials['email'],'password':secret})
-    assert 'Dashboard' in page and 'active users' in page
+    assert 'Dashboard' in page and 'Active users' in page
     token=re.search('name="_token" value="([^"]+)"',page).group(1)
     request('GET','/admin/assets/admin.css')
     request('GET','/admin/assets/framework.css')

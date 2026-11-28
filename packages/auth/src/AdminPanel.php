@@ -148,19 +148,19 @@ class AdminPanel
     }
     private function field(string $key, string $label, mixed $value='', string $type='text'): string
     {
-        return '<label>'.View::escape($label).'<input name="'.View::escape($key).'" type="'.View::escape($type).'" value="'.View::escape(is_scalar($value)?$value:'').'"></label>';
+        return '<label><span>'.View::escape($label).'</span><input name="'.View::escape($key).'" type="'.View::escape($type).'" value="'.View::escape(is_scalar($value)?$value:'').'"></label>';
     }
     private function select(string $key, string $label, array $choices, string $value): string
     {
-        $html='<label for="admin-'.View::escape($key).'">'.View::escape($label).'</label><select id="admin-'.View::escape($key).'" name="'.View::escape($key).'">';
+        $html='<div class="select-field"><label for="admin-'.View::escape($key).'">'.View::escape($label).'</label><select id="admin-'.View::escape($key).'" name="'.View::escape($key).'">';
         foreach($choices as $choice){$html.='<option value="'.View::escape($choice).'"'.($choice===$value?' selected':'').'>'.View::escape($choice).'</option>';}
-        return $html.'</select>';
+        return $html.'</select></div>';
     }
     private function checks(string $key, array $choices, array $values): string
     {
-        $html='<fieldset><legend>'.View::escape(ucfirst($key)).'</legend>';
+        $html='<fieldset><legend>'.View::escape(ucfirst($key)).'</legend><div class="check-grid">';
         foreach($choices as $choice){$html.='<label><input type="checkbox" name="'.View::escape($key).'[]" value="'.View::escape($choice).'"'.(in_array($choice,$values,true)?' checked':'').'> '.View::escape($choice).'</label>';}
-        return $html.'</fieldset>';
+        return $html.'</div></fieldset>';
     }
 
     protected function page(Request $request,string $title,string $content,int $status=200): Response
@@ -173,7 +173,7 @@ class AdminPanel
             $custom=ApplicationFiles::path($this->app->basePath,'resources/views/admin/login.php');
             if(!is_file($custom)){$view=new View(dirname(__DIR__).'/resources/views');}
         }
-        return Response::html($view->render($template,['title'=>$title,'settings'=>$settings,'admin_body'=>new \Corevia\Http\TrustedHtml($content),'auth'=>$auth,'notice'=>$request->attributes['resource_notice']??null]),$status);
+        return Response::html($view->render($template,['title'=>$title,'settings'=>$settings,'admin_body'=>new \Corevia\Http\TrustedHtml($content),'auth'=>$auth,'current_path'=>$request->path,'notice'=>$request->attributes['resource_notice']??null]),$status);
     }
 
     private function redirect(Request $request,string $path,string $code='updated'):Response
@@ -213,23 +213,45 @@ class AdminPanel
     public function dashboard(Request $request): Response
     {
         return $this->execute($request,function()use($request):Response{
-            $this->allow($request,'admin.dashboard');$html='<section class="metrics" aria-label="Database totals">';
+            $this->allow($request,'admin.dashboard');
+            $html='<section class="metrics" aria-label="Database totals">';
             $counts=$this->data->counts();
             if($this->store instanceof IdentityDirectory){$counts=array_replace($counts,$this->store->directorySummary());}
-            foreach($counts as $label=>$count){$html.='<article><h2>'.View::escape(str_replace('_',' ',$label)).'</h2><p>'.View::escape($count).'</p></article>';}
-            $html.='</section><section><h2>Recent activity</h2><ul>';
-            $canAudit=$this->app->container->get(Gate::class)->allows($this->context($request),'admin.audit.read');
-            foreach($canAudit?array_slice($this->data->events([])['data'],0,5):[] as $event){$html.='<li>'.View::escape($event['action'].' | '.$this->eventTime((int)$event['created'])).'</li>';}
-            $html.='</ul><a href="/admin/audit">View audit log</a></section>';
-            return $this->page($request,'Dashboard',$html);
+            $labels=['users'=>['Total users','Registered accounts'],'active_users'=>['Active users','Accounts with access'],'roles'=>['Access roles','Defined in your workspace'],'audit_events'=>['Audit events','Recorded workspace actions']];
+            foreach($counts as $label=>$count){
+                [$name,$caption]=$labels[$label]??[ucfirst(str_replace('_',' ',$label)),'Workspace total'];
+                $html.='<article class="metric-card"><div class="metric-label">'.View::escape($name).'</div><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19h16 M6 15V9 M12 15V5 M18 15v-4"/></svg></span><p class="metric-value">'.View::escape($count).'</p><span class="metric-caption">'.View::escape($caption).'</span></article>';
+            }
+            $gate=$this->app->container->get(Gate::class);$context=$this->context($request);
+            $canAudit=$gate->allows($context,'admin.audit.read');
+            $html.='</section><div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Recent activity</h2>';
+            if($canAudit){$html.='<a href="/admin/audit">View audit log &#8599;</a>';}
+            $html.='</div>';
+            $events=$canAudit?array_slice($this->data->events([])['data'],0,5):[];
+            if(!$events){$html.='<p class="empty-state">'.($canAudit?'No activity recorded yet.':'Audit access is required to view workspace activity.').'</p>';}
+            else{
+                $html.='<ul class="activity-list">';
+                foreach($events as $event){$html.='<li><span class="activity-dot" aria-hidden="true">&#8635;</span><div><strong>'.View::escape($event['action']).'</strong><time>'.View::escape($this->eventTime((int)$event['created'])).'</time></div></li>';}
+                $html.='</ul>';
+            }
+            $html.='</section><section class="panel"><div class="panel-heading"><h2>Workspace shortcuts</h2></div>';
+            foreach([
+                ['admin.users.read','/admin/users','Manage users','People and account access'],
+                ['admin.roles.read','/admin/roles','Access control','Roles and assigned permissions'],
+                ['admin.settings.read','/admin/settings','Workspace settings','Branding, appearance and preferences'],
+                ['admin.profile','/admin/profile','Your profile','Account details and password'],
+            ] as [$permission,$url,$label,$caption]){
+                if($gate->allows($context,$permission)){$html.='<a class="quick-link" href="'.$url.'"><span><strong>'.$label.'</strong><small>'.$caption.'</small></span><span aria-hidden="true">&#8599;</span></a>';}
+            }
+            return $this->page($request,'Dashboard',$html.'</section></div>');
         });
     }
 
     private function userFields(Request $request,array $row=[]): string
     {
-        return $this->field('name','Name',$row['name']??'').$this->field('email','Email',$row['email']??'','email')
+        return '<div class="form-grid">'.$this->field('name','Name',$row['name']??'').$this->field('email','Email',$row['email']??'','email')
             .$this->field('password','New password (12+ characters; blank preserves existing)','','password')
-            .$this->select('active','Account access',['1','0'],isset($row['active'])?(string)(int)$row['active']:'1')
+            .$this->select('active','Account access',['1','0'],isset($row['active'])?(string)(int)$row['active']:'1').'</div>'
             .$this->checks('roles',array_keys($this->data->roles()),$row['roles']??[]);
     }
 
@@ -255,12 +277,12 @@ class AdminPanel
         return $this->execute($request,function()use($request):Response{
             $this->allow($request,'admin.users.read');$page=$this->directory($request->attributes['query']??[]);
             if($this->api($request)){$data=$page['data'];unset($page['data']);return ApiResponse::data($data,200,$page);}
-            $html='<a href="/admin/users/create">Create user</a><form method="get">'.$this->field('q','Search email',$request->attributes['query']['q']??'').'<button>Search</button></form><table><thead><tr><th>Name</th><th>Email</th><th>Active</th><th>Roles</th><th>Actions</th></tr></thead><tbody>';
+            $html='<form class="toolbar" method="get">'.$this->field('q','Search email',$request->attributes['query']['q']??'').'<button>Search</button><a class="button-link" href="/admin/users/create">Create user</a></form><div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Active</th><th>Roles</th><th>Actions</th></tr></thead><tbody>';
             foreach($page['data'] as $user){
                 $id=View::escape($user['id']);
-                $html.='<tr><td>'.View::escape($user['name']).'</td><td>'.View::escape($user['email']).'</td><td>'.($user['active']?'Yes':'No').'</td><td>'.View::escape(implode(', ',$user['roles'])).'</td><td><a href="/admin/users/'.$id.'/edit">Edit</a><form method="post" action="/admin/users/'.$id.'/delete">'.$this->csrf($request).'<button>Delete user</button></form></td></tr>';
+                $html.='<tr><td>'.View::escape($user['name']).'</td><td>'.View::escape($user['email']).'</td><td>'.('<span class="status-badge'.($user['active']?' is-active':'').'">'.($user['active']?'Active':'Inactive').'</span>').'</td><td>'.implode(' ',array_map(static fn($role)=>'<span class="role-tag">'.View::escape($role).'</span>',$user['roles'])).'</td><td><div class="row-actions"><a href="/admin/users/'.$id.'/edit">Edit</a><form method="post" action="/admin/users/'.$id.'/delete">'.$this->csrf($request).'<button>Delete user</button></form></div></td></tr>';
             }
-            return $this->page($request,'Users',$html.'</tbody></table>'.$this->pagination('/admin/users',$page,$request->attributes['query']??[]));
+            return $this->page($request,'Users',$html.'</tbody></table></div>'.$this->pagination('/admin/users',$page,$request->attributes['query']??[]));
         });
     }
 
@@ -350,7 +372,7 @@ class AdminPanel
             $html='';
             foreach($roles as $name=>$permissions){
                 $html.='<article><h2>'.View::escape($name).'</h2>';
-                if($name==='superadmin'){$html.='<p>Protected system role</p></article>';continue;}
+                if($name==='superadmin'){$html.='<p class="helper-text">Protected system role</p><span class="role-tag">Full administrative access</span></article>';continue;}
                 $html.='<form method="post" action="/admin/roles">'.$this->csrf($request).$this->field('name','Role name',$name).$this->checks('permissions',AdminRepository::PERMISSIONS,$permissions).'<button>Save permissions</button></form><form method="post" action="/admin/roles/'.View::escape($name).'/delete">'.$this->csrf($request).'<button>Delete role</button></form></article>';
             }
             $html.='<h2>Create role</h2><form method="post" action="/admin/roles">'.$this->csrf($request).$this->field('name','Role name').$this->checks('permissions',AdminRepository::PERMISSIONS,[]).'<button>Create role</button></form>';
@@ -388,7 +410,7 @@ class AdminPanel
         return $this->execute($request,function()use($request):Response{
             $this->allow($request,'admin.roles.read');
             if($this->api($request)){return ApiResponse::data(AdminRepository::PERMISSIONS);}
-            return $this->page($request,'Known permissions','<ul>'.implode('',array_map(static fn($p)=>'<li>'.View::escape($p).'</li>',AdminRepository::PERMISSIONS)).'</ul><p>Assign these explicit permissions through Roles.</p>');
+            return $this->page($request,'Known permissions','<ul class="permission-grid">'.implode('',array_map(static fn($p)=>'<li>'.View::escape($p).'</li>',AdminRepository::PERMISSIONS)).'</ul><p>Assign these explicit permissions through Roles.</p>');
         });
     }
 
@@ -416,9 +438,15 @@ class AdminPanel
     private function settingsForm(Request $request,array $settings): string
     {
         $html='<form method="post" action="/admin/settings">'.$this->csrf($request);
-        foreach(['app_name'=>'Application name','timezone'=>'Timezone','contact_email'=>'Contact email','seo_description'=>'SEO description','sender_name'=>'Mail sender display name','sender_email'=>'Mail sender address'] as $key=>$label){$html.=$this->field($key,$label,$settings[$key]??'');}
-        return $html.$this->select('theme','Theme',AdminThemes::names(),$settings['theme']??'teal').$this->select('layout','Navigation',['sidebar','topnav'],$settings['layout']??'sidebar')
-            .$this->field('primary','Primary color',$settings['primary']??'#0f766e','color').$this->field('secondary','Secondary color',$settings['secondary']??'#263238','color').'<p>Apply preset loads the selected theme colors. Save settings preserves your custom colors.</p><p>SMTP credentials belong in private environment variables.</p><button>Save settings</button><button name="apply_theme" value="1">Apply preset</button></form><form method="post" action="/admin/settings/logo" enctype="multipart/form-data">'.$this->csrf($request).'<label>Logo (PNG/JPEG/WebP, 32KiB, 1024px maximum)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label><button>Upload logo</button></form>';
+        $html.='<section class="form-section"><h2>General information</h2><p>Your application identity and contact details.</p><div class="form-grid">';
+        foreach(['app_name'=>'Application name','timezone'=>'Timezone','contact_email'=>'Contact email','seo_description'=>'SEO description'] as $key=>$label){$html.=$this->field($key,$label,$settings[$key]??'');}
+        $html.='</div></section><section class="form-section"><h2>Appearance</h2><p>Choose a palette and navigation layout, or set your own brand colors.</p><div class="form-grid">';
+        $html.=$this->select('theme','Theme',AdminThemes::names(),$settings['theme']??'teal').$this->select('layout','Navigation',['sidebar','topnav'],$settings['layout']??'sidebar')
+            .$this->field('primary','Primary color',$settings['primary']??'#0f766e','color').$this->field('secondary','Secondary color',$settings['secondary']??'#263238','color');
+        $html.='</div><p class="helper-text">Apply preset loads the selected theme colors. Save settings preserves your custom colors.</p></section>';
+        $html.='<section class="form-section"><h2>Mail identity</h2><p>SMTP credentials belong in private environment variables.</p><div class="form-grid">';
+        foreach(['sender_name'=>'Mail sender display name','sender_email'=>'Mail sender address'] as $key=>$label){$html.=$this->field($key,$label,$settings[$key]??'');}
+        return $html.'</div></section><div class="form-actions"><button>Save settings</button><button name="apply_theme" value="1">Apply preset</button></div></form><form method="post" action="/admin/settings/logo" enctype="multipart/form-data"><h2>Application logo</h2><p class="helper-text">Use a clear, square image for your workspace brand.</p>'.$this->csrf($request).'<label>Logo (PNG/JPEG/WebP, 32KiB, 1024px maximum)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label><button>Upload logo</button></form>';
     }
 
     public function profile(Request $request): Response
@@ -436,7 +464,7 @@ class AdminPanel
                 $next=$this->auth->replaceSession($context,$result['user'],true);
                 return $this->redirect($request,'/admin/profile')->withCookie($next->cookie());
             }
-            return $this->page($request,'My profile','<form method="post" action="/admin/profile">'.$this->csrf($request).$this->field('name','Name',$user['name']).$this->field('current_password','Current password','','password')
+            return $this->page($request,'My profile','<form method="post" action="/admin/profile"><h2>Account details</h2><p class="helper-text">Update your display name and confirm changes with your current password.</p>'.$this->csrf($request).$this->field('name','Name',$user['name']).$this->field('current_password','Current password','','password')
                 .$this->field('password','New password','','password').$this->field('password_confirmation','Confirm new password','','password').$this->field('code','Authenticator code (if configured)').'<button>Save profile</button></form>');
         });
     }
@@ -446,9 +474,9 @@ class AdminPanel
         return $this->execute($request,function()use($request):Response{
             $this->allow($request,'admin.audit.read');$page=$this->data->events($request->attributes['query']??[]);
             if($this->api($request)){$data=$page['data'];unset($page['data']);return ApiResponse::data($data,200,$page);}
-            $html='<table><thead><tr><th>Time ('.View::escape($this->data->settings()['timezone']).')</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead><tbody>';
+            $html='<div class="table-wrap"><table><thead><tr><th>Time ('.View::escape($this->data->settings()['timezone']).')</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead><tbody>';
             foreach($page['data'] as $row){$html.='<tr><td>'.View::escape($this->eventTime((int)$row['created'])).'</td><td>'.View::escape($row['actor']).'</td><td>'.View::escape($row['action']).'</td><td>'.View::escape($row['target']).'</td></tr>';}
-            return $this->page($request,'Audit log',$html.'</tbody></table>'.$this->pagination('/admin/audit',$page,[]));
+            return $this->page($request,'Audit log',$html.'</tbody></table></div>'.$this->pagination('/admin/audit',$page,[]));
         });
     }
 
@@ -573,6 +601,8 @@ body.auth-page{padding:0;min-height:100vh;min-height:100svh;display:flex;flex-di
 @media(min-width:521px) and (max-height:780px){.auth-page .auth-main{padding:24px}.auth-page .auth-brand{margin-bottom:20px}.auth-page .auth-card{padding:28px 32px}.auth-card .auth-intro{margin-bottom:22px}.auth-form .auth-field{margin-bottom:16px}.auth-form .auth-mfa{margin-bottom:18px}.auth-card .auth-access{margin-top:18px;padding-top:18px}.auth-page .auth-return{margin-top:16px}.auth-page .auth-footer{padding-bottom:16px}}
 @media(prefers-reduced-motion:no-preference){.auth-form input,.auth-submit{transition:border-color .15s,filter .15s}}
 CSS;
+        $css.=(string)file_get_contents(dirname(__DIR__).'/resources/admin-workspace.css');
+        if($dark){$css.='body.admin-shell{--admin-canvas:var(--bg);--text:#e2e8f0}';}
         return $css;
     }
 }

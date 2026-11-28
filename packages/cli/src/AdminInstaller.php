@@ -220,19 +220,6 @@ final class AdminInstaller
 
     private static function page(): string
     {
-        return <<<'PHP'
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="<?= $e($settings['seo_description']) ?>">
-<title><?= $e($title) ?> | <?= $e($settings['app_name']) ?></title>
-<link rel="stylesheet" href="/admin/assets/framework.css"><link rel="stylesheet" href="/admin/assets/admin.css"></head>
-<body><a class="skip" href="#content">Skip to content</a><header><?php if($settings['logo']!==null): ?><img src="/admin/branding/logo" alt="Application logo" width="48" height="48"><?php endif; ?><strong><?= $e($settings['app_name']) ?></strong><?php if($auth->user!==null): ?><details><summary><?= $e($auth->user['name']) ?></summary><a href="/admin/profile">My profile</a></details><?php endif; ?></header>
-<?php if($auth->user!==null): ?><nav aria-label="Administration">
-<?php foreach(['/admin'=>'Dashboard','/admin/users'=>'Users','/admin/roles'=>'Roles','/admin/permissions'=>'Permissions','/admin/settings'=>'Settings','/admin/audit'=>'Audit','/admin/profile'=>'My profile'] as $url=>$label): ?>
-<a href="<?= $e($url) ?>"><?= $e($label) ?></a><?php endforeach; ?>
-<form method="post" action="/admin/logout"><input type="hidden" name="_token" value="<?= $e($auth->csrf) ?>"><button>Sign out</button></form></nav><?php endif; ?>
-<main id="content"><nav aria-label="Breadcrumb"><a href="/admin">Admin</a> / <span aria-current="page"><?= $e($title) ?></span></nav><h1><?= $e($title) ?></h1><?php if($notice): ?><p role="status"><?= $e($notice) ?></p><?php endif; ?><?= $admin_body ?></main>
-<footer>Powered by Corevia | <?= $e($settings['timezone']) ?></footer></body></html>
-PHP;
+        return (string)file_get_contents(FrameworkResources::root().'/packages/auth/resources/views/admin/page.php');
     }
 }

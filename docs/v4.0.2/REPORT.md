@@ -361,3 +361,42 @@ same login/CRUD/error-page smoke checks. PHP 8.2/8.3/8.4 regression and lint che
 This is an interactive UI review iteration: the preceding 41-gate frozen-source evidence
 belongs to d5b38a5; refresh the full source-bound release bundle after UI review, before
 publication. No GitHub push, tag or release is authorized.
+
+
+## Authenticated workspace UI review checkpoint (2026-11-29)
+
+Replaced the original saturated dashboard shell with neutral surfaces and theme accents,
+active SVG navigation, a compact account header, restrained typography, responsive tables,
+status/role badges, aligned user/profile forms, permission grids and grouped settings.
+Dashboard totals and activity remain store-backed; shortcuts and audit visibility respect
+the existing Gate permissions. No invented charts, metrics, accounts or runtime dependency
+was added. HTTP routes, form names, CSRF, authorization and identity/session storage remain
+unchanged. New installations receive the bundled editable page template. Existing custom
+views are not overwritten automatically; the isolated stage's known generated view was
+backed up and deliberately updated, preserving its account and data.
+
+Executed checks for this UI checkpoint:
+
+- Bootstrap and Tailwind fresh-install/admin lifecycle suites passed (87 and 89 Python
+  checks respectively), including legacy identity preservation, access denials, settings
+  persistence and logo validation.
+- Each browser suite captured 28 screenshots. All seven admin pages passed desktop/mobile
+  layout, active navigation and document-overflow checks. All ten palettes persisted
+  through reload, passed contrast checks, supported sidebar/topnav and retained custom colors.
+- Native PHP suites, HTTP error-page checks, optional WebAuthn version checks and PHP lint
+  passed on PHP 8.2, 8.3 and 8.4. Architecture boundary checks and Git whitespace checks passed.
+- Offline Composer and Git archives installed successfully with create-project ^4.0.
+  Installed-project bootstrap, CLI, admin installation/status, generated tests and actual
+  authenticated create/read/update/delete/logout checks passed.
+- The private local stage passed real login, CRUD, theme availability, production/debug/404
+  error views, secret redaction and browser CSP checks.
+
+Private evidence: storage/theme-validation/report.json and browser logs,
+storage/login-validation/errors-php.json, storage/local-stage/browser-result.log,
+and storage/composer-project-84b23a3a253b46a0960504edd05ee069/report.json plus
+authenticated-demo-report.json. No private credentials are included in this report.
+
+This is focused verification of the UI review checkpoint. The prior frozen-source 41-gate
+bundle belongs to d5b38a5 and is historical after these UI changes. Refresh the final complete
+release bundle after design review, before publication; GitHub CI and the previously listed
+external checks remain pending. No push, tag or publication occurred.

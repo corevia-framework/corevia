@@ -239,3 +239,27 @@ staging account is generated during setup; its credentials are kept in the ignor
 storage/local-stage/credentials-private.json file.
 
 ![Responsive administrator sign in](images/admin-login-mobile.png)
+
+
+## Workspace design
+
+The generated workspace uses a neutral canvas and surfaces with the selected theme as
+an accent. All ten presets support sidebar and top navigation. Narrow screens use
+touchable scrolling navigation and contained horizontal table scrolling; the document
+itself remains within the viewport. Native controls, visible focus states and semantic
+labels work without JavaScript, external fonts or a CDN.
+
+Dashboard totals and activity come from the configured stores. Shortcuts and the activity
+feed respect the current user's permissions. No synthetic charts, growth percentages or
+placeholder metrics are supplied. Users and audit use structured data tables; roles use
+permission grids; settings separate general information, appearance and mail identity.
+
+New installations receive an editable resources/views/admin/page.php from the bundled
+packages/auth/resources/views/admin/page.php template. Workspace styles are scoped to
+body.admin-shell. Existing application-owned views are never overwritten automatically:
+compare the bundled template with your view, back up custom changes, and merge the desired
+markup deliberately. Do not rerun admin:install to overwrite a customized installation.
+
+![Admin workspace](images/admin-dashboard-desktop.png)
+
+![User management on mobile](images/admin-users-mobile.png)
