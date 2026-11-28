@@ -3,6 +3,7 @@
 Baseline: 86a0ef916ca817771ecc8f34df66e43c042d64a7.
 
 ~~~text
+M	.env.example
 M	.github/workflows/ci.yml
 M	CHANGELOG.md
 M	README.md
@@ -12,6 +13,7 @@ A	docs/v4.0.2/REPORT.md
 A	docs/v4.0.2/admin.md
 A	docs/v4.0.2/application-development.md
 A	docs/v4.0.2/demo.md
+A	docs/v4.0.2/error-pages.md
 A	docs/v4.0.2/generator-walkthrough.md
 A	docs/v4.0.2/images/admin-dashboard-desktop.png
 A	docs/v4.0.2/images/admin-login.png
@@ -26,6 +28,10 @@ A	docs/v4.0.2/images/admin-theme-slate.png
 A	docs/v4.0.2/images/admin-theme-teal.png
 A	docs/v4.0.2/images/admin-theme-violet.png
 A	docs/v4.0.2/images/admin-users-mobile.png
+A	docs/v4.0.2/images/debug-error-desktop.png
+A	docs/v4.0.2/images/debug-error-mobile.png
+A	docs/v4.0.2/images/production-error-desktop.png
+A	docs/v4.0.2/images/production-error-mobile.png
 A	docs/v4.0.2/modules-and-migrations.md
 A	docs/v4.0.2/release-notes.md
 A	docs/v4.0.2/templates-and-frontends.md
@@ -83,6 +89,7 @@ A	packages/core/src/RejectedModule.php
 A	packages/core/src/SupervisedQueue.php
 M	packages/core/src/Validator.php
 M	packages/core/src/Version.php
+A	packages/http/src/ErrorPage.php
 M	packages/http/src/Request.php
 A	packages/http/src/ResourceFlash.php
 A	packages/http/src/ResourceMode.php
@@ -100,6 +107,8 @@ A	packages/persistence-pdo/src/GeneratedData.php
 A	packages/persistence-pdo/src/SchemaDefinition.php
 M	packages/persistence-pdo/src/SqlConnection.php
 M	packages/persistence-pdo/src/SqlCoordinator.php
+M	public/index.php
+M	starters/application/index.php.stub
 M	tests/v4/composer-project.py
 M	tests/v4/passkey-dependencies/composer.json
 M	tests/v4/passkey-dependencies/composer.lock
@@ -109,6 +118,9 @@ A	tests/v402/admin.py
 A	tests/v402/branching.php
 A	tests/v402/composer-demo.py
 A	tests/v402/data-views.php
+A	tests/v402/error-browser.cjs
+A	tests/v402/error-pages.py
+A	tests/v402/errors.php
 A	tests/v402/flow-validation.php
 A	tests/v402/mvc.py
 A	tests/v402/p0.py

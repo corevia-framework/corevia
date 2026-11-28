@@ -2,6 +2,8 @@
 
 ## 4.0.2 - Unreleased
 
+- Add responsive browser error pages and opt-in local debug diagnostics for request/bootstrap failures, with production/staging privacy, sanitized stack labels/messages, safe CSP and buffered partial-output cleanup. Preserve JSON/CVP responses and cover root/split front controllers with real HTTP and browser checks.
+
 - Expand admin presets from three to ten with Emerald, Violet, Rose, Amber, Slate, Ocean and Midnight. Share palette validation across installation/settings/rendering; add explicit preset application, preserve custom color overrides and test all themes on Bootstrap/Tailwind with persisted layout and text contrast checks.
 
 - Reject vulnerable or prerelease optional WebAuthn verifier versions below stable 5.3.13; update the isolated acceptance lock to web-auth/webauthn-lib 5.3.17 and symfony/serializer 7.4.25 after the live advisory audit reported eight advisories. Add a minimum-version regression check without adding a root runtime dependency.

@@ -160,8 +160,8 @@ GitHub CI evidence on the exact final commit is a separate mandatory gate.
 
 | Check | PHP 8.2.12 | PHP 8.3.35 | PHP 8.4.28 |
 | --- | --- | --- | --- |
-| Full php corevia test | PASS: 108 PASS groups | PASS: 108 PASS groups | PASS: 108 PASS groups |
-| PHP lint | PASS: 454 files | PASS: 454 files | PASS: 454 files |
+| Full php corevia test | PASS: 109 PASS groups | PASS: 109 PASS groups | PASS: 109 PASS groups |
+| PHP lint | PASS: 456 files | PASS: 456 files | PASS: 456 files |
 | Composer validate --strict | PASS | PASS | PASS |
 | P0 acceptance | PASS: 61 checks | PASS: 61 checks | PASS: 61 checks |
 | MVC acceptance | PASS: 76 checks | PASS: 76 checks | PASS: 76 checks |
@@ -319,3 +319,25 @@ New preset screenshots are included in admin.md.
 These changes supersede the earlier three-theme browser checkpoint described above.
 The current source-bound acceptance supplement is storage/v402-final-evidence-themes/report.json;
 the preceding security-correction bundle is retained for historical traceability.
+
+## Local stage and error-boundary acceptance
+
+A private loopback staging app under storage/local-stage now includes Bootstrap admin,
+all ten themes, users/roles/settings/audit and real Inventory CRUD. Its random bootstrap
+credential, SQLite data, logs, preview routes and start/stop helpers remain ignored.
+It is a staging-mode HTTP preview, not a production HTTPS acceptance claim.
+
+ErrorPage now supplies responsive production HTML and local opt-in debug diagnostics,
+with production/staging forced-off behavior, escaped/sanitized messages and relative
+stack locations, no argument/request/environment dumps, nonce CSP and no-store headers.
+Root and split front controllers protect bootstrap failures and discard partial output
+before server-error responses. Existing API/CVP envelopes remain unchanged.
+
+Native tests plus 80 actual HTTP cases passed on PHP 8.2/8.3/8.4, covering both front
+controllers and real bootstrap parse errors. The PHP 8.4 closure-path leak found by the
+first run was fixed, and all affected suites passed again. The local stage browser
+verified login, real CRUD, ten themes, production/debug/404 views, redaction, responsive
+screenshots and no CSP errors. See error-pages.md for the guide and actual captures.
+
+The final source-bound plan includes v402-errors (41 gates). Its current supplement is
+storage/v402-final-evidence-errors/report.json; earlier source-bound bundles are retained.

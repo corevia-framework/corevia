@@ -88,6 +88,7 @@ jobs:
           PYTHON: python
       - run: python tests/v2/install.py
       - run: python tests/v4/phase-b.py
+      - run: python tests/v402/error-pages.py
       - run: python tests/v402/p0.py
       - run: python tests/v402/mvc.py
       - run: python tests/v402/queue.py

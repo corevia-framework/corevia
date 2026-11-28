@@ -32,7 +32,8 @@ Read the [generator and CRUD guide](docs/v4.0.2/application-development.md),
 [admin/security guide](docs/v4.0.2/admin.md),
 [module/migration guide](docs/v4.0.2/modules-and-migrations.md),
 [durable branches and jobs](docs/v4.0.2/workflows-and-jobs.md) and
-[v4.0.2 upgrade guide](docs/v4.0.2/upgrade.md).
+[v4.0.2 upgrade guide](docs/v4.0.2/upgrade.md) and
+[production/debug error pages](docs/v4.0.2/error-pages.md).
 React auth remains supported; admin/CRUD React generation is explicitly rejected
 with prerequisites rather than producing an incomplete dashboard.
 

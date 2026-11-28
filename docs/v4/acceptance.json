@@ -47,7 +47,8 @@
     "v402-admin-tailwind",
     "v402-queue",
     "v402-upgrades",
-    "passkey-minimum"
+    "passkey-minimum",
+    "v402-errors"
   ],
   "deferred_checks": {
     "shared_hosting": {

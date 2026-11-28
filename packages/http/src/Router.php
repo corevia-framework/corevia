@@ -189,9 +189,14 @@ final class Router
         $request = new Request($request->method, $request->path, [...array_change_key_case($request->headers), 'x-request-id' => $id, 'x-trace-id' => $trace], $request->body, $request->params, $request->attributes);
         $isResourceApi=false;
         foreach ($this->resourceApiPrefixes as $prefix) { if ($request->path===$prefix || str_starts_with($request->path,$prefix.'/')) { $isResourceApi=true;break; } }
-        $error = static fn (string $code, int $status): Response => $isResourceApi
-            ? ApiResponse::error($code,$code,$status)->withHeaders($headers)
-            : new Response(Protocol::response($id, ActionResult::failure($code, $code), $trace), $status, $headers);
+        $error = function(string $code,int $status,?\Throwable $exception=null)use($isResourceApi,$request,$id,$trace,&$headers):Response{
+            if(!$isResourceApi&&ErrorPage::wantsHtml($request)){
+                return ErrorPage::render($status,$request,$id,$exception,$this->app->config,$this->app->basePath)
+                    ->withHeaders([...$headers,'Vary'=>isset($headers['Vary'])?'Accept, '.$headers['Vary']:'Accept']);
+            }
+            return $isResourceApi?ApiResponse::error($code,$code,$status)->withHeaders($headers)
+                :new Response(Protocol::response($id,ActionResult::failure($code,$code),$trace),$status,$headers);
+        };
         $origin = $request->header('origin');
         if ($origin !== '') {
             $sameOrigin=$request->header('host')!=='' && strcasecmp($origin,($request->attributes['scheme'] ?? 'http').'://'.$request->header('host'))===0;
@@ -243,8 +248,8 @@ final class Router
         } catch (\DomainException $exception) {
             return $error($exception->getMessage() === 'IDEMPOTENCY_CONFLICT' ? 'IDEMPOTENCY_CONFLICT' : 'CONFLICT', 409);
         } catch (\Throwable $exception) {
-            $this->app->logger->log('error', 'HTTP request failed', ['request_id' => $id, 'trace_id' => $trace, 'exception' => $exception::class]);
-            return $error('INTERNAL_ERROR', 500);
+            $this->app->logger->log('error', 'HTTP request failed', ['request_id' => $id, 'trace_id' => $trace, 'exception' => \Corevia\Core\ExceptionIdentity::name($exception)]);
+            return $error('INTERNAL_ERROR', 500, $exception);
         }
     }
 }

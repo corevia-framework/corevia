@@ -20,6 +20,8 @@ optional modules, integrations, SDKs and CVP protocols remain available.
   refresh its isolated acceptance lock and verify the patched parser/version guard.
 - Offer ten admin themes, explicit preset color application and preserved custom overrides
   across Bootstrap/Tailwind, with mobile/desktop persistence and contrast tests.
+- Add production browser error pages and local opt-in debug diagnostics with safe redaction,
+  reference IDs, responsive layouts and preserved JSON/CVP error formats.
 - Add escaped layout inheritance and opt-in durable conditional flow branching.
 - Supervise existing SQL queues with owner fencing, heartbeat, cooperative cancellation,
   failed-job inspection and tested killed-worker recovery.

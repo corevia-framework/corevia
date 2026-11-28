@@ -82,6 +82,7 @@ def main():
         ('python-sdk', [sys.executable, '-m', 'unittest', 'discover', '-s', 'sdk/python/tests'], {'PYTHONPATH': 'sdk/python'}),
     ]
     checks.extend([
+        ('v402-errors', [sys.executable, 'tests/v402/error-pages.py'], {}),
         ('v402-p0', [sys.executable, 'tests/v402/p0.py'], {}),
         ('v402-mvc', [sys.executable, 'tests/v402/mvc.py'], {}),
         ('v402-admin', [sys.executable, 'tests/v402/admin.py'], {}),
