@@ -11,6 +11,17 @@ const {chromium}=require(process.env.COREVIA_PLAYWRIGHT||'../../tools/node_modul
   const stage=process.env.STAGE_URL,debug=process.env.DEBUG_URL,out=process.env.STAGE_EVIDENCE;
   fs.mkdirSync(out,{recursive:true});
   await page.goto(stage+'/admin/login');
+  await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
+  if(await page.getByRole('navigation',{name:'Breadcrumb'}).count())throw new Error('Dashboard breadcrumb leaked into login.');
+  await page.screenshot({path:path.join(out,'admin-login-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:1365,height:710});
+  const signIn=await page.getByRole('button',{name:'Sign in',exact:true}).boundingBox();
+  if(!signIn||signIn.y+signIn.height>700)throw new Error('Login submit is below the short desktop viewport.');
+  await page.screenshot({path:path.join(out,'admin-login-short-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw new Error('Mobile sign-in overflow.');
+  await page.screenshot({path:path.join(out,'admin-login-mobile.png'),fullPage:true});
+  await page.setViewportSize({width:1365,height:900});
   await page.getByLabel('Email',{exact:true}).fill('admin@corevia.test');
   await page.getByLabel('Password',{exact:true}).fill(process.env.STAGE_SECRET);
   await Promise.all([page.waitForURL(stage+'/admin'),page.getByRole('button',{name:'Sign in',exact:true}).click()]);

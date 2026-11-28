@@ -16,6 +16,7 @@ A	docs/v4.0.2/demo.md
 A	docs/v4.0.2/error-pages.md
 A	docs/v4.0.2/generator-walkthrough.md
 A	docs/v4.0.2/images/admin-dashboard-desktop.png
+A	docs/v4.0.2/images/admin-login-mobile.png
 A	docs/v4.0.2/images/admin-login.png
 A	docs/v4.0.2/images/admin-theme-amber.png
 A	docs/v4.0.2/images/admin-theme-blue.png
@@ -41,6 +42,7 @@ M	docs/v4/acceptance.json
 M	docs/v4/identity-and-data.md
 M	docs/v4/optional-validation.md
 M	docs/v4/release.md
+A	packages/auth/resources/views/admin/login.php
 A	packages/auth/src/AdminConnections.php
 A	packages/auth/src/AdminPanel.php
 A	packages/auth/src/AdminRepository.php

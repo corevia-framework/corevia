@@ -81,6 +81,7 @@ final class AdminInstaller
         $create('app/Admin/Controllers/AdminController.php',"<?php\n\ndeclare(strict_types=1);\nnamespace App\\Admin\\Controllers;\nfinal class AdminController extends \\Corevia\\Auth\\AdminPanel {}\n");
         $create('app/Admin/Models/AdminData.php',"<?php\n\ndeclare(strict_types=1);\nnamespace App\\Admin\\Models;\nfinal class AdminData extends \\Corevia\\Auth\\AdminRepository {}\n");
         $create('resources/views/admin/page.php',self::page());
+        $create('resources/views/admin/login.php',(string)file_get_contents(FrameworkResources::root().'/packages/auth/resources/views/admin/login.php'));
         foreach(['auth.css'=>'admin-framework.css','auth-LICENSES.txt'=>'admin-LICENSES.txt'] as $source=>$destination){
             $path=FrameworkResources::root().'/starters/auth/assets/'.$stack.'/'.$source;
             $create('public/assets/'.$destination,(string)file_get_contents($path));

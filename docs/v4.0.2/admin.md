@@ -220,3 +220,22 @@ No database migration, Node build or remote asset download is needed for these t
 ![Ocean admin settings](images/admin-theme-ocean.png)
 
 ![Midnight admin settings](images/admin-theme-midnight.png)
+
+## Dedicated sign-in page
+
+The administrator login now has a standalone, responsive card with app branding,
+full-width email/password fields, password-manager autocomplete and inline login errors.
+It does not use the dashboard sidebar, breadcrumb or navigation spacing. The optional
+two-factor input is inside a keyboard-accessible expandable section.
+
+Fresh installations create resources/views/admin/login.php as an app-owned view.
+Existing installations without that file use the framework's bundled fallback, so no
+administrator reinstall, password reset or customization overwrite is necessary.
+CSRF, rate limiting, session rotation and authentication behavior are unchanged.
+All ten palettes work on Bootstrap and Tailwind; no frontend build or JavaScript is required.
+
+There is no universal framework default administrator password. The private local
+staging account is generated during setup; its credentials are kept in the ignored
+storage/local-stage/credentials-private.json file.
+
+![Responsive administrator sign in](images/admin-login-mobile.png)

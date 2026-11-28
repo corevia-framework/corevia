@@ -2,6 +2,8 @@
 
 ## 4.0.2 - Unreleased
 
+- Redesign administrator sign-in as a standalone responsive branded card, with full-width accessible fields, password-manager hints, expandable MFA and inline errors. Generate an app-owned login view for new installs and retain a fallback for existing installs without changing credentials or authentication controls.
+
 - Add responsive browser error pages and opt-in local debug diagnostics for request/bootstrap failures, with production/staging privacy, sanitized stack labels/messages, safe CSP and buffered partial-output cleanup. Preserve JSON/CVP responses and cover root/split front controllers with real HTTP and browser checks.
 
 - Expand admin presets from three to ten with Emerald, Violet, Rose, Amber, Slate, Ocean and Midnight. Share palette validation across installation/settings/rendering; add explicit preset application, preserve custom color overrides and test all themes on Bootstrap/Tailwind with persisted layout and text contrast checks.

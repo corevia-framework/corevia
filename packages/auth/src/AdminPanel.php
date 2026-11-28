@@ -167,8 +167,13 @@ class AdminPanel
     {
         $settings=$this->data->settings();
         $auth=$this->context($request);
-        $view=$this->app->container->get(View::class);
-        return Response::html($view->render('admin.page',['title'=>$title,'settings'=>$settings,'admin_body'=>new \Corevia\Http\TrustedHtml($content),'auth'=>$auth,'notice'=>$request->attributes['resource_notice']??null]),$status);
+        $view=$this->app->container->get(View::class);$template='admin.page';
+        if($request->path==='/admin/login'){
+            $template='admin.login';
+            $custom=ApplicationFiles::path($this->app->basePath,'resources/views/admin/login.php');
+            if(!is_file($custom)){$view=new View(dirname(__DIR__).'/resources/views');}
+        }
+        return Response::html($view->render($template,['title'=>$title,'settings'=>$settings,'admin_body'=>new \Corevia\Http\TrustedHtml($content),'auth'=>$auth,'notice'=>$request->attributes['resource_notice']??null]),$status);
     }
 
     private function redirect(Request $request,string $path,string $code='updated'):Response
@@ -194,7 +199,11 @@ class AdminPanel
     }
     private function loginForm(Request $request): string
     {
-        return '<form method="post" action="/admin/login">'.$this->csrf($request).$this->field('email','Email','','email').$this->field('password','Password','','password').$this->field('code','Authenticator code (if configured)').'<button>Sign in</button></form>';
+        return '<form class="auth-form" method="post" action="/admin/login">'.$this->csrf($request)
+            .'<div class="auth-field"><label for="admin-login-email">Email</label><input id="admin-login-email" name="email" type="email" placeholder="you@example.com" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required></div>'
+            .'<div class="auth-field"><label for="admin-login-password">Password</label><input id="admin-login-password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required></div>'
+            .'<details class="auth-mfa"><summary>Two-factor authentication <span aria-hidden="true">+</span></summary><div class="auth-field"><label for="admin-login-code">Authenticator or recovery code</label><input id="admin-login-code" name="code" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"><p>Only needed if you have enabled two-factor authentication.</p></div></details>'
+            .'<button class="auth-submit" type="submit">Sign in <span aria-hidden="true">&#8594;</span></button></form>';
     }
     public function logout(Request $request): Response
     {
@@ -518,6 +527,52 @@ class AdminPanel
         $bg=$palette['background'];$surface=$palette['surface'];$text=$palette['text'];
         $css=":root{--primary:$primary;--bg:$bg;--surface:$surface;--text:$text;--secondary:$secondary;--on-primary:$foreground;--link:$link}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui}header,nav{padding:1rem;background:var(--primary);color:var(--on-primary)}a{color:var(--link)}nav a,header a{color:var(--on-primary);display:inline-block;padding:.5rem}main{padding:1.5rem;max-width:80rem;margin:auto}article,form,fieldset{padding:1rem;background:var(--surface);border-radius:.5rem}label{display:block;margin:.7rem 0}input,select,button{font:inherit;padding:.5rem;max-width:100%}input,select,textarea{background:var(--surface);color:var(--text);border:1px solid #94a3b8}button{cursor:pointer;background:var(--primary);color:var(--on-primary);border:1px solid}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid #94a3b8}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:1rem}:focus-visible{outline:3px solid #f59e0b}.skip{position:absolute;left:-9999px}.skip:focus{position:static}footer{padding:1rem;border-top:2px solid var(--secondary)}fieldset label{display:inline-block;margin:.4rem}input[type=checkbox]{width:auto}@media(max-width:700px){main{padding:.5rem}table{display:block;overflow:auto}}";
         if($s['layout']==='sidebar'){$css.="@media(min-width:900px){body{padding-left:15rem}body>nav{position:fixed;left:0;top:0;bottom:0;width:15rem}nav a{display:block}}";}
+
+        $muted=$dark?'#a9b7ca':'#5f6d80';$border=$dark?'#334155':'#dce3ec';
+        $errorBg=$dark?'#4c0519':'#fff1f2';$errorText=$dark?'#fecdd3':'#9f1239';
+        $css.=":root{--auth-muted:$muted;--auth-border:$border;--auth-error-bg:$errorBg;--auth-error-text:$errorText}";
+        $css.= <<<'CSS'
+body.auth-page{padding:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:linear-gradient(135deg,var(--bg),var(--surface));font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.5;position:relative;isolation:isolate}
+.auth-page::before{content:"";position:fixed;width:540px;height:540px;right:-220px;top:-280px;border-radius:50%;background:var(--primary);opacity:.07;pointer-events:none;z-index:-1}
+.auth-page .auth-main{display:grid;place-items:center;flex:1;width:100%;max-width:none;margin:0;padding:56px 24px}
+.auth-page .auth-shell{width:100%;max-width:460px;min-width:0}
+.auth-page .auth-brand{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 0 28px;text-decoration:none;color:var(--text);font-size:17px;font-weight:750;letter-spacing:-.3px}
+.auth-brand>span:last-child{min-width:0;overflow-wrap:anywhere}.auth-mark,.auth-logo{flex-shrink:0}
+.auth-brand small{display:block;color:var(--auth-muted);font-size:12px;font-weight:500;letter-spacing:.25px}
+.auth-mark{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:var(--primary);color:var(--on-primary);font-size:25px;font-weight:800;box-shadow:0 5px 12px #0f172a12}
+.auth-logo{width:44px;height:44px;object-fit:contain;border-radius:10px}
+.auth-page .auth-card{padding:36px;border:1px solid var(--auth-border);border-radius:22px;background:var(--surface);box-shadow:0 18px 60px #0f172a0d}
+.auth-card .auth-eyebrow{margin:0 0 10px;font-size:10px;font-weight:750;letter-spacing:1.7px;color:var(--auth-muted)}
+.auth-card h1{margin:0 0 8px;font-size:30px;line-height:1.2;font-weight:750;letter-spacing:-.9px;color:var(--text)}
+.auth-card .auth-intro{margin:0 0 28px;font-size:14px;color:var(--auth-muted)}
+.auth-page .auth-form{padding:0;margin:0;background:transparent;border:0;border-radius:0}
+.auth-form .auth-field{margin:0 0 20px}
+.auth-form label{display:block;margin:0 0 8px;font-size:13px;font-weight:650;color:var(--text)}
+.auth-form input{display:block;width:100%;max-width:100%;height:48px;padding:11px 14px;border:1px solid var(--auth-border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-size:14px;box-shadow:0 1px 2px #0f172a03}
+.auth-form input::placeholder{color:var(--auth-muted);opacity:1}
+.auth-form input:focus-visible,.auth-form button:focus-visible,.auth-mfa summary:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+.auth-form .auth-mfa{margin:0 0 24px;padding:0;border:0}
+.auth-mfa summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;cursor:pointer;font-size:12px;font-weight:600;color:var(--auth-muted);padding:3px 0}
+.auth-mfa summary::-webkit-details-marker{display:none}
+.auth-mfa summary span{font-size:18px;line-height:1;font-weight:400}
+.auth-mfa[open] summary span{transform:rotate(45deg)}
+.auth-mfa .auth-field{margin:16px 0 0}
+.auth-mfa p{margin:8px 0 0;font-size:12px;color:var(--auth-muted)}
+.auth-form .auth-submit{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;height:48px;padding:10px 18px;border:1px solid transparent;border-radius:10px;background:var(--primary);color:var(--on-primary);font:inherit;font-size:14px;font-weight:650;cursor:pointer;box-shadow:0 3px 7px #0f172a0d}
+.auth-submit:hover{filter:brightness(.94)}
+.auth-card .auth-access{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:25px;padding-top:22px;border-top:1px solid var(--auth-border);color:var(--auth-muted);font-size:11px}
+.auth-access span{font-size:18px}
+.auth-page .auth-return{text-align:center;margin:24px 0 0;font-size:12px}
+.auth-return a{color:var(--auth-muted);text-decoration:none}
+.auth-return a:hover{text-decoration:underline}
+.auth-page .auth-footer{border:0;background:transparent;color:var(--auth-muted);text-align:center;padding:0 24px 24px;font-size:11px;letter-spacing:.1px}
+.auth-footer strong{font-weight:650;color:var(--text)}
+.auth-card [role=alert]{padding:12px 14px;margin:0 0 20px;border-radius:10px;background:var(--auth-error-bg);color:var(--auth-error-text);font-size:13px}
+.auth-card .auth-notice{padding:12px;margin:0 0 20px;border:1px solid var(--auth-border);border-radius:10px;font-size:13px}
+@media(max-width:520px){.auth-page .auth-main{padding:32px 20px}.auth-page .auth-card{padding:26px 22px;border-radius:18px}.auth-card h1{font-size:27px}.auth-page .auth-brand{margin-bottom:24px}}
+@media(min-width:521px) and (max-height:780px){.auth-page .auth-main{padding:24px}.auth-page .auth-brand{margin-bottom:20px}.auth-page .auth-card{padding:28px 32px}.auth-card .auth-intro{margin-bottom:22px}.auth-form .auth-field{margin-bottom:16px}.auth-form .auth-mfa{margin-bottom:18px}.auth-card .auth-access{margin-top:18px;padding-top:18px}.auth-page .auth-return{margin-top:16px}.auth-page .auth-footer{padding-bottom:16px}}
+@media(prefers-reduced-motion:no-preference){.auth-form input,.auth-submit{transition:border-color .15s,filter .15s}}
+CSS;
         return $css;
     }
 }

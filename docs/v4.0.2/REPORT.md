@@ -345,3 +345,19 @@ storage/v402-final-evidence-errors-final/report.json; earlier source-bound bundl
 The HTTP suite also forces PHP output_buffering=4096 and verifies that an SSE first
 chunk arrives before a client acknowledgment releases the producer. Streaming responses
 bypass the new error capture buffer; ordinary failed-response partial output stays protected.
+
+## Sign-in design iteration
+
+Administrator sign-in now uses a dedicated responsive card rather than the dashboard
+shell. Email/password inputs are full width, optional MFA is expandable, branding follows
+the chosen palette, short desktop screens remain usable, and failed login returns inline
+feedback without repopulating the password. New installs own resources/views/admin/login.php;
+existing installs without it use a bundled fallback without altering their credentials.
+
+Focused Bootstrap/Tailwind browser suites passed with desktop/mobile layout checks,
+MFA expand/collapse, failed/successful login, all ten themes and the full admin lifecycle.
+The real local staging app was updated while preserving its password/data and passed the
+same login/CRUD/error-page smoke checks. PHP 8.2/8.3/8.4 regression and lint checks passed.
+This is an interactive UI review iteration: the preceding 41-gate frozen-source evidence
+belongs to d5b38a5; refresh the full source-bound release bundle after UI review, before
+publication. No GitHub push, tag or release is authorized.
