@@ -63,14 +63,6 @@ $connection=$app->container->get(Corevia\Persistence\SqlConnection::class);
 $before=$service->paginate()['total'];
 try{$connection->transaction(function()use($service):void{$service->create(['name'=>'Must rollback']);throw new RuntimeException('Expected rollback');});}catch(RuntimeException){}
 if($service->paginate()['total']!==$before){throw new RuntimeException('Generated services did not share the application transaction.');}
-$connection=$app->container->get(Corevia\Persistence\SqlConnection::class);
-$before=$service->paginate()['total'];
-try{$connection->transaction(function()use($service):void{$service->create(['name'=>'Must rollback']);throw new RuntimeException('Expected rollback');});}catch(RuntimeException){}
-if($service->paginate()['total']!==$before){throw new RuntimeException('Generated services did not share the application transaction.');}
-$connection=$app->container->get(Corevia\Persistence\SqlConnection::class);
-$before=$service->paginate()['total'];
-try{$connection->transaction(function()use($service):void{$service->create(['name'=>'Must rollback']);throw new RuntimeException('Expected rollback');});}catch(RuntimeException){}
-if($service->paginate()['total']!==$before){throw new RuntimeException('Generated services did not share the application transaction.');}
 $row=$service->create(['name'=>'Service record']);
 if($service->find($row['id'])['name']!=='Service record'){throw new RuntimeException('Service find failed.');}
 if($service->update($row['id'],['name'=>'Updated'])['name']!=='Updated'||!$service->delete($row['id'])){throw new RuntimeException('Service mutation failed.');}

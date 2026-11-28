@@ -27,7 +27,7 @@ exactly-once external side effects are claimed.
 
 Download the `v4.0.0` GitHub source ZIP, or clone that tag and run `composer install`
 then `php corevia serve`. PHP with JSON is the only requirement for the basic site.
-Composer packages/SDK names are not registered on Packagist, npm, PyPI or pub.dev.
+Distribution update for v4.0.2: the root project corevia-framework/corevia is registered on Packagist. The v4.0.2 candidate remains unpublished until maintainer approval; verify public tag resolution afterwards. Separate runtime/SDK registry publication is not claimed.
 Use the source checkout or release ZIPs; do not assume a registry package exists.
 
 For side-by-side installation, download `corevia-4.0.0-distribution.zip`, extract

@@ -20,7 +20,7 @@ fixture, generated recipe or interface does not certify that target. Consult
 | Sustained/production workload | Run representative requests/jobs/streams for the intended duration; measure latency/errors/RSS/native IO, lease expiry, failover, retention and recovery. Bounded synthetic soak numbers are not a capacity or SLO promise. |
 | AI model/provider quality | Supply labeled task/retrieval evaluations, embedding dimensions, structured-output failure cases, streaming/cancellation, usage/cost and outage reconciliation. Installed local model streaming is interoperability evidence, not model accuracy. |
 | Hostile-code tool isolation | Do not execute untrusted callbacks, generated code or arbitrary commands using the trusted process/callback adapter. Provision and review an actual OS/container isolation boundary before advertising that capability. |
-| Public language/package registries | Packagist/npm/PyPI/pub.dev registration is not claimed. Use source/release ZIPs and the explicit static Composer repository. Registry publication requires verified ownership and release provenance. |
+| Public language/package registries | The root corevia-framework/corevia project is registered on Packagist. Verify v4.0.2 resolution after an approved release tag; separate runtime/npm/PyPI/pub.dev publication is not claimed. Registry publication requires verified ownership and release provenance. |
 
 ## Repeatable framework checks
 

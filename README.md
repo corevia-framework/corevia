@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/brand/corevia-logo.png" width="180" alt="Corevia logo"></p>
 
-# Corevia 4.0.1
+# Corevia 4.0.2
 
 A modular PHP 8.2+ framework for web applications, APIs, durable workflows, multi-tenant services and optional Python/AI and mobile integrations. Start without a database, Node.js, Python, Redis or Docker; enable only the capabilities your application needs.
 
@@ -10,11 +10,37 @@ V4 adds application composition, staged upgrades, migrations and testing helpers
 
 The PHP core has no third-party runtime dependencies. CVP/1 and CVP/2 remain supported. V3 API compatibility and saved-state upgrade fixtures are retained; older tags remain available.
 
+## New in v4.0.2
+
+Build application-owned MVC components individually or generate a complete resource:
+
+~~~sh
+php corevia make:crud Product --module=Inventory --web --api --fields="name:string,price:decimal(10,2),active:boolean"
+php corevia migrate --module=Inventory
+php corevia test:app
+php corevia admin:install
+php corevia serve
+~~~
+
+The admin installer securely prompts for the first administrator and performs its own
+required migrations. It needs the selected SQL PDO driver; an unconfigured fresh
+application uses private SQLite. It preserves existing connection credentials.
+Log in at /admin/login; the resource is at /inventory/products and
+/api/inventory/products. No Node build is needed for Bootstrap or Tailwind PHP pages.
+
+Read the [generator and CRUD guide](docs/v4.0.2/application-development.md),
+[admin/security guide](docs/v4.0.2/admin.md),
+[module/migration guide](docs/v4.0.2/modules-and-migrations.md),
+[durable branches and jobs](docs/v4.0.2/workflows-and-jobs.md) and
+[v4.0.2 upgrade guide](docs/v4.0.2/upgrade.md).
+React auth remains supported; admin/CRUD React generation is explicitly rejected
+with prerequisites rather than producing an incomplete dashboard.
+
 ## Setup
 
 **Requirements:** PHP 8.2+ with JSON. The starter needs no database, Node.js, Python, Redis, or Docker.
 
-Once `corevia-framework/corevia` is published on Packagist, create an application with:
+The project is registered on Packagist. Create an application from the latest published V4 tag with:
 
 ```sh
 composer create-project corevia-framework/corevia myapp "^4.0"
@@ -24,12 +50,12 @@ php corevia route:list
 php corevia serve
 ```
 
-This release prepares Packagist compatibility; registration and publication are separate maintainer actions. Until publication, use the source ZIP or Git installation below. Composer infers stable versions from Git tags; no custom repository is needed after Packagist publication.
+The v4.0.2 candidate is local until maintainer approval. The command above resolves the latest published stable tag, not this unpublished candidate. Composer infers versions from Git tags. No custom repository is needed for public releases.
 
-Download the [V4.0.1 source ZIP](https://github.com/corevia-framework/corevia/archive/refs/tags/v4.0.1.zip) after release publication, extract it, and open a terminal in the extracted project directory. Or clone the release:
+Download the [V4.0.2 source ZIP](https://github.com/corevia-framework/corevia/archive/refs/tags/v4.0.2.zip) after release publication, extract it, and open a terminal in the extracted project directory. Or clone the release:
 
 ```sh
-git clone --branch v4.0.1 https://github.com/corevia-framework/corevia.git myapp
+git clone --branch v4.0.2 https://github.com/corevia-framework/corevia.git myapp
 cd myapp
 composer install
 php corevia serve

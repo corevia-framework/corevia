@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "target": "4.0.1",
+  "target": "4.0.2",
   "reviews": {
     "scope_review": true,
     "security_boundary_review": true,
@@ -40,7 +40,13 @@
     "passkey-dependencies",
     "passkey-metadata",
     "passkey-advisories",
-    "passkey-browser"
+    "passkey-browser",
+    "v402-p0",
+    "v402-mvc",
+    "v402-admin",
+    "v402-admin-tailwind",
+    "v402-queue",
+    "v402-upgrades"
   ],
   "deferred_checks": {
     "shared_hosting": {
@@ -105,7 +111,7 @@
     },
     "packagist": {
       "status": "deferred",
-      "reason": "GitHub source and static Composer ZIP distribution are supported; Packagist registration and npm/PyPI/pub.dev publication are not claimed.",
+      "reason": "The existing corevia-framework/corevia project is registered. This local v4.0.2 candidate is not published; public resolution of v4.0.2 must be verified after an approved tag and Packagist refresh. SDK registry publication remains separate.",
       "guide": "docs/v4/optional-validation.md"
     },
     "collector_backend": {
