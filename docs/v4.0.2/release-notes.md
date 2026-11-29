@@ -24,6 +24,7 @@ optional modules, integrations, SDKs and CVP protocols remain available.
   refresh its isolated acceptance lock and verify the patched parser/version guard.
 - Offer ten admin themes, explicit preset color application and preserved custom overrides
   across Bootstrap/Tailwind, with mobile/desktop persistence and contrast tests.
+- Retain minimal-PHP request parsing without requiring the optional ctype extension; test valid, malformed and oversized lengths with that function disabled.
 - Add production browser error pages and local opt-in debug diagnostics with safe redaction,
   reference IDs, responsive layouts and preserved JSON/CVP error formats.
 - Add escaped layout inheritance and opt-in durable conditional flow branching.

@@ -2,6 +2,8 @@
 
 ## 4.0.2 - Unreleased
 
+- Keep request Content-Length validation compatible with minimal PHP installations by removing the optional ctype dependency. Add extension-disabled request and root/split HTTP regressions, retaining malformed/oversized request rejection.
+
 - Redesign the authenticated admin workspace with neutral surfaces, ten theme accents, active icon navigation, responsive data tables, aligned forms, grouped settings, real activity and permission-aware shortcuts. Keep existing routes, data, authentication and custom application views intact.
 
 - Redesign administrator sign-in as a standalone responsive branded card, with full-width accessible fields, password-manager hints, expandable MFA and inline errors. Generate an app-owned login view for new installs and retain a fallback for existing installs without changing credentials or authentication controls.

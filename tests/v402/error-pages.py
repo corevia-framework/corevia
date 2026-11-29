@@ -23,6 +23,7 @@ return static function(string $base):array{
 
  return compact('app','router');
 };'''
+subprocess.run([php,'-n','-d','disable_functions=ctype_digit',str(ROOT/'tests/v402/request-globals.php')],cwd=ROOT,env=env,check=True)
 checks=0
 for boundary in ['root','split']:
  app=BASE/boundary;app.mkdir();(app/'config').mkdir();(app/'storage').mkdir();(app/'public').mkdir()
@@ -35,7 +36,7 @@ for boundary in ['root','split']:
   origin='http://127.0.0.1:'+str(port)
   child={**env,'APP_ENV':mode,'APP_DEBUG':debug,'APP_URL':origin,'SMTP_PASSWORD':'PRIVATE_ENVIRONMENT'}
   log=(BASE/(boundary+'-'+mode+'-'+debug+'.log')).open('wb')
-  server=subprocess.Popen([php,'-d','display_errors=1','-d','output_buffering=4096','-S','127.0.0.1:'+str(port),'-t','public','public/index.php'],cwd=app,env=child,stdout=log,stderr=log)
+  server=subprocess.Popen([php,'-n','-d','disable_functions=ctype_digit','-d','display_errors=1','-d','output_buffering=4096','-S','127.0.0.1:'+str(port),'-t','public','public/index.php'],cwd=app,env=child,stdout=log,stderr=log)
   def request(path,status=500,accept='text/html',method='GET',data=None):
    global checks
    req=urllib.request.Request(origin+path,data=data,headers={'Accept':accept,'X-Request-Id':'bad<script>','Authorization':'Bearer PRIVATE_HEADER','Cookie':'session=PRIVATE_COOKIE'},method=method)
@@ -51,6 +52,7 @@ for boundary in ['root','split']:
     try:
      with socket.create_connection(('127.0.0.1',port),timeout=.1):break
     except OSError:time.sleep(.05)
+   request('/',200)
    body,headers=request('/fail?debug=true')
    assert ('Development diagnostics' in body)==diagnostics
    assert ('Safe fixture failure' in body)==diagnostics

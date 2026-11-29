@@ -13,7 +13,7 @@ final readonly class Request
     public static function fromGlobals(int $maxBytes = 65536): self
     {
         $length=$_SERVER['CONTENT_LENGTH']??'0';
-        if(!ctype_digit((string)$length)||(int)$length>$maxBytes){throw new \LengthException('PAYLOAD_TOO_LARGE');}
+        if(preg_match('/^[0-9]+$/D',(string)$length)!==1||(int)$length>$maxBytes){throw new \LengthException('PAYLOAD_TOO_LARGE');}
         $body = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
         if ($body === false || strlen($body) > $maxBytes) {
             throw new \LengthException('PAYLOAD_TOO_LARGE');

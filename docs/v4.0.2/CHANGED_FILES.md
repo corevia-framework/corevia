@@ -137,6 +137,7 @@ A	tests/v402/p0.py
 A	tests/v402/passkey-minimum.php
 A	tests/v402/queue.php
 A	tests/v402/queue.py
+A	tests/v402/request-globals.php
 A	tests/v402/support.py
 A	tests/v402/upgrades.py
 M	tools/v4-acceptance.py

@@ -416,3 +416,23 @@ private bundle and exact-commit GitHub CI evidence outside the distribution. A f
 mandatory local or CI gate blocks tagging. Push the candidate branch only after local
 acceptance; review actual GitHub Actions results before requesting a final release action.
 Earlier checkpoint evidence remains historical rather than evidence for this source.
+
+
+## Linux CI compatibility correction
+
+The first pushed c850c71 candidate had 41 passing local gate results after one isolated
+Bootstrap browser timeout rerun, with the original failure retained. GitHub's Linux
+minimal-PHP jobs then exposed an actual request bootstrap defect: ctype_digit is shared
+on that installation and unavailable with php -n / an empty INI. This broke both the
+archive HTTP acceptance and database-free auth browser setup. No tag or merge occurred.
+
+Reproduced the undefined-function error locally by disabling ctype_digit, replaced that
+dependency with equivalent anchored ASCII digit validation, and added request-globals.php
+plus extension-disabled root/split HTTP checks. PHP 8.2/8.3/8.4 pass the focused minimal
+request regression. Rejecting malformed/oversized lengths remains required. This adds
+no dependency and does not change the public request API.
+
+The corrected candidate requires a new complete frozen-source run in
+storage/v402-release-final-minimal-20261129 and new exact-commit GitHub CI. Previous
+source-bound reports and CI failures remain historical; they are not reused as passing
+evidence for the corrected code.
