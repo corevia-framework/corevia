@@ -9,9 +9,9 @@ Worktree: storage/v402-workspace beneath the original checkout.
 Existing untracked application/auth-starter files in the original checkout were preserved.
 
 The features below are implemented and have executed local tests. External acceptance is
-listed separately. No push, tag, GitHub release, Packagist submission or real email was
-performed. This is a candidate for review, not a claim of completed publication or
-certification on every deployment environment.
+listed separately. Dated checkpoints below describe their state when recorded. Final
+push/CI/tag status must be checked against GitHub; local evidence alone does not certify
+publication or every deployment environment.
 
 ## Feature-by-feature result
 
@@ -400,3 +400,19 @@ This is focused verification of the UI review checkpoint. The prior frozen-sourc
 bundle belongs to d5b38a5 and is historical after these UI changes. Refresh the final complete
 release bundle after design review, before publication; GitHub CI and the previously listed
 external checks remain pending. No push, tag or publication occurred.
+
+
+## Final source-freeze procedure (2026-11-29)
+
+The temporary preview was removed from the ignored local stage using backed-up release
+files, retaining the saved theme, credentials and application data. It was never part of
+tracked sources. Release notes now describe the actual MVC/CRUD/admin additions, UI and
+error handling, installation/upgrade ownership and unverified target checks.
+
+For this freeze, rerun all 41 configured local gates with browser, auth UI, AI UI, mobile,
+passkeys and bounded worker endurance enabled. The new evidence directory is
+storage/v402-release-final-20261129; source hashes must remain unchanged. Keep this
+private bundle and exact-commit GitHub CI evidence outside the distribution. A failed
+mandatory local or CI gate blocks tagging. Push the candidate branch only after local
+acceptance; review actual GitHub Actions results before requesting a final release action.
+Earlier checkpoint evidence remains historical rather than evidence for this source.

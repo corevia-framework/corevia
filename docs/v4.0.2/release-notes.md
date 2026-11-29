@@ -1,6 +1,6 @@
 # Corevia v4.0.2 — Application Scaffolding, Admin & Workflow Reliability
 
-Unpublished release-note draft; no tag or release has been created.
+Release candidate notes. Publish only after final source-bound local acceptance and required GitHub CI pass.
 
 Corevia v4.0.2 adds application-owned MVC generators, complete prepared-PDO web/API
 CRUD and a one-command functional admin foundation. The existing V4 architecture,
@@ -14,6 +14,10 @@ optional modules, integrations, SDKs and CVP protocols remain available.
 - Install a working Bootstrap or Tailwind admin with secure first-user setup, real
   users/roles/permissions/settings/audit, profile/session controls, themes and private
   branding uploads. Installation is resumable and preserves existing credentials.
+- Present the admin workspace with neutral surfaces, theme accents, active icon navigation,
+  responsive data tables, aligned forms and grouped settings. Dashboard totals/activity are
+  real; workspace shortcuts respect permissions. Dedicated sign-in supports password
+  managers, optional MFA and inline errors without adopting the dashboard shell.
 - Declare modules/actions/flows explicitly, generate checksummed scoped migrations,
   inspect route owners and discover extension commands without directory scanning.
 - Reject vulnerable/prerelease optional WebAuthn bridge dependencies below stable 5.3.13;
@@ -34,3 +38,38 @@ Review [upgrade instructions](upgrade.md), [admin/security](admin.md),
 [generator/CRUD usage](application-development.md), [jobs/branches](workflows-and-jobs.md)
 and [actual test evidence and limitations](REPORT.md). No promise of forced cancellation,
 exactly-once external effects, an ORM rewrite or independent security certification is made.
+
+
+## Installation
+
+After the approved stable tag is available on Packagist:
+
+~~~sh
+composer create-project corevia-framework/corevia myapp "^4.0"
+cd myapp
+php corevia serve
+~~~
+
+Existing applications should follow the upgrade guide and preserve their app-owned
+configuration, views, credentials and data. Admin installation is an explicit local CLI
+operation; it never creates accounts or database schema during an HTTP request.
+
+## Validation scope and remaining external checks
+
+The release gate includes PHP regression/lint, offline Composer and Git archive installs,
+generated CRUD/admin lifecycles, compatibility/restore fixtures, SDKs, architecture checks,
+Dart synchronization, auth/AI browser checks, optional WebAuthn virtual authenticators and
+bounded worker recovery/soak. Required GitHub CI must pass on the exact candidate commit
+before tagging; results are verified separately rather than inferred from local success.
+
+Real OAuth/OIDC login, new SMTP provider delivery, cloud/shared-host certification,
+physical authenticators, additional native mobile targets, independent security/manual
+accessibility review, model-quality evaluation and sustained production workloads remain
+unverified for this patch. Docker recipe execution is optional and is not claimed by
+the default CI run. New generated/admin SQL features have local SQLite acceptance;
+do not infer live MySQL/PostgreSQL coverage for those features solely from the older
+database adapter CI suite. See the documented optional validation checklist.
+
+The temporary local-stage theme preview is excluded from the release. Saved themes remain
+configurable through the normal Settings page. Root package name/type are unchanged:
+corevia-framework/corevia, project. No separate registry publication is implied.
