@@ -22,7 +22,13 @@ final class ApplicationUpgrade
                 $actual[$name]=hash('sha256',str_replace("\r\n","\n",file_get_contents($file->getPathname())));
             }
             ksort($actual,SORT_STRING);$expected=$baseline['packages'];ksort($expected,SORT_STRING);
-            if($actual!==$expected||hash('sha256',str_replace("\r\n","\n",file_get_contents($root.'/autoload.php')))!==$baseline['autoload']){
+            $loaderHash=hash('sha256',str_replace("\r\n","\n",file_get_contents($root.'/autoload.php')));
+            $legacyVersion=null;
+            foreach(['3.0.0'=>$baseline,...($baseline['source_baselines']??[])] as $version=>$known){
+                $packages=$known['packages'];ksort($packages,SORT_STRING);
+                if($actual===$packages && $loaderHash===$known['autoload']){$legacyVersion=$version;break;}
+            }
+            if($legacyVersion===null){
                 throw new \LogicException('Legacy framework or loader was customized; a manual migration is required.');
             }
         }else{
@@ -33,7 +39,7 @@ final class ApplicationUpgrade
             }
         }
         $files=self::inventory($root,$legacy);
-        $report=['format'=>1,'mode'=>'staged_replacement','legacy_v3'=>$legacy,'source_modified'=>false,
+        $report=['format'=>1,'mode'=>'staged_replacement','legacy_v3'=>$legacy,'legacy_version'=>$legacyVersion??null,'source_modified'=>false,
             'files'=>count($files),'preview'=>$preview,'external_databases_backed_up'=>false,
             'rollback'=>'Retain the original offline application and restore its matching external database backup before rollback.'];
         if($preview){return $report;}
@@ -93,6 +99,7 @@ final class ApplicationUpgrade
         $filter=new \RecursiveCallbackFilterIterator($source,static function(\SplFileInfo $file)use($root,$legacy):bool{
             if($file->isLink()){throw new \LogicException('Upgrade snapshots cannot follow symlinks.');}
             $relative=str_replace('\\','/',substr($file->getPathname(),strlen($root)+1));
+            if($relative==='.git'){return false;}
             if($file->isDir()&&in_array($file->getFilename(),['.git','node_modules','.dart_tool','.codex','.agents','local-v3-acceptance'],true)){return false;}
             return $relative!=='vendor'&&(!$legacy||$relative!=='packages');
         });

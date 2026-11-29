@@ -4,7 +4,7 @@ namespace Corevia\Auth;
 use Corevia\Persistence\SqlConnection;
 
 /** Portable SQL auth; a transaction mutex serializes security-sensitive mutations. */
-final class SqlAuthStore implements PasskeyStore
+final class SqlAuthStore implements PasskeyStore, IdentityDirectory
 {
     private bool $inside=false;
     private ?\Fiber $owner=null;
@@ -17,6 +17,26 @@ final class SqlAuthStore implements PasskeyStore
             foreach($rows as $row){if(strtoupper($row['engine']??'')!=='INNODB'){throw new \LogicException('MySQL auth tables must use InnoDB for atomic credential changes.');}}
         }
     }
+    public function directory(int $page=1,int $perPage=20,string $search=''):array
+    {
+        $this->available();
+        if($page<1||$perPage<1||$perPage>100||($page-1)*$perPage>1000000||strlen($search)>200){throw new \InvalidArgumentException('Invalid directory query.');}
+        $query=$this->db->table($this->prefix.'_users');
+        if($search!==''){$query=$query->where('email','%'.$search.'%','LIKE');}
+        $result=$query->orderBy('email')->orderBy('id')->paginate($page,$perPage,['id','name','email']);
+        foreach($result['data'] as &$row){$state=$this->state('user:'.$row['id']);$row['active']=!($state['disabled']??false)&&!isset($state['lifecycle_deletion']);}
+        return $result;
+    }
+    public function directorySummary():array
+    {
+        $this->available();$total=$this->db->table($this->prefix.'_users')->count();$disabled=0;
+        foreach($this->db->select('SELECT s.payload FROM '.$this->table('state').' s INNER JOIN '.$this->table('users').' u ON u.id=s.owner_id WHERE s.state_key LIKE ?',['user:%']) as $row){
+            $state=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+            if(($state['disabled']??false)||isset($state['lifecycle_deletion'])){$disabled++;}
+        }
+        return ['users'=>$total,'active_users'=>$total-$disabled];
+    }
+
     private function table(string $name):string{return $this->db->quoteIdentifier($this->prefix.'_'.$name);}
     private function available():void{if($this->db->inTransaction() && (!$this->inside || $this->owner!==\Fiber::getCurrent())){throw new \LogicException('SQL auth owns its transactions; use a dedicated auth connection outside application transactions.');}}
     public function migrate():void

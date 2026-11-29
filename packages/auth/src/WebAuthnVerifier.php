@@ -6,7 +6,7 @@ use Webauthn\AttestationStatement\{AttestationStatementSupportManager,NoneAttest
 use Webauthn\CeremonyStep\CeremonyStepManagerFactory;
 use Webauthn\Denormalizer\WebauthnSerializerFactory;
 
-/** Optional web-auth/webauthn-lib 5.3.12+ bridge; no subdomain, attestation or conditional-create bypass. */
+/** Optional web-auth/webauthn-lib 5.3.13+ bridge; no subdomain, attestation or conditional-create bypass. */
 final readonly class WebAuthnVerifier implements PasskeyVerifier
 {
     private object $serializer;
@@ -15,9 +15,9 @@ final readonly class WebAuthnVerifier implements PasskeyVerifier
     private string $host;
     public function __construct(string $origin)
     {
-        if(!class_exists(CeremonyStepManagerFactory::class)||!class_exists(CredentialRecord::class)){throw new \LogicException('Install the optional patched web-auth/webauthn-lib ~5.3.12 dependency.');}
+        if(!class_exists(CeremonyStepManagerFactory::class)||!class_exists(CredentialRecord::class)){throw new \LogicException('Install the optional patched web-auth/webauthn-lib ~5.3.13 dependency.');}
         if(!class_exists(\Composer\InstalledVersions::class)||!\Composer\InstalledVersions::isInstalled('web-auth/webauthn-lib')
-            ||!preg_match('/^5\.3\.(\d+)\./D',\Composer\InstalledVersions::getVersion('web-auth/webauthn-lib')??'',$version)||(int)$version[1]<12){throw new \LogicException('This bridge supports validated WebAuthn 5.3.12+ within the 5.3 branch; validate other branches before use.');}
+            ||!preg_match('/^5\.3\.(\d+)\.0$/D',\Composer\InstalledVersions::getVersion('web-auth/webauthn-lib')??'',$version)||(int)$version[1]<13){throw new \LogicException('This bridge supports validated WebAuthn 5.3.13+ within the 5.3 branch; validate other branches before use.');}
         $parts=parse_url($origin);$host=$parts['host']??'';$scheme=$parts['scheme']??'';
         if($parts===false||$host===''||isset($parts['user'])||isset($parts['pass'])||isset($parts['query'])||isset($parts['fragment'])||isset($parts['path'])||preg_match('/[\x00-\x20\\\\]/',$origin)
             ||$scheme!=='https'&&!(getenv('APP_ENV')!=='production'&&$scheme==='http'&&in_array($host,['localhost','127.0.0.1'],true))){throw new \InvalidArgumentException('Passkeys require an exact HTTPS origin; HTTP loopback is development-only.');}

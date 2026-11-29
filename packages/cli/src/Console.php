@@ -16,26 +16,75 @@ final readonly class Console
     {
     }
 
+    /** Existing audited CLI composition boundary; callers must shut down the returned app. */
+    public function bootstrap():array
+    {
+        $path=\Corevia\Core\ApplicationFiles::path($this->basePath,'config/runtime.php',true);
+        $bootstrap=require $path;
+        if(!is_callable($bootstrap)){throw new \LogicException('Runtime configuration must return a bootstrap callable.');}
+        return $bootstrap($this->basePath);
+    }
+
     public function run(array $argv): int
     {
-        $command = $argv[1] ?? 'help';
         $options = [];
-        foreach (array_slice($argv, 2) as $arg) {
-            if (str_starts_with($arg, '--')) {
-                [$key, $value] = array_pad(explode('=', substr($arg, 2), 2), 2, 'true');
-                $options[$key] = $value;
-            }
-        }
         try {
-            if(in_array($command,['migration:status','migration:up','migration:down'],true)){
-                if(array_diff(array_keys($options),['connection','directory','steps'])){throw new \InvalidArgumentException('Unknown migration option.');}
-                $configuration=ConfigRepository::load($this->basePath.'/config/settings',getenv('APP_ENV')?:'development');
-                $manager=new DatabaseManager($configuration->get('database',[]));
-                try{
-                    $runner=new \Corevia\Persistence\MigrationRunner($manager->sql($options['connection']??null));$directory=$options['directory']??$this->basePath.'/database/migrations';
-                    $result=match($command){'migration:status'=>$runner->status($directory),'migration:up'=>$runner->up($directory),default=>$runner->down($directory,filter_var($options['steps']??1,FILTER_VALIDATE_INT)?:throw new \InvalidArgumentException('Invalid rollback count.'))};
-                    $this->print($result);return 0;
-                }finally{$manager->disconnect();}
+            [$arguments, $options] = CommandCatalog::parse($argv, $this->basePath);
+            $command = array_shift($arguments);
+            $argv = [$argv[0], $command, ...$arguments];
+            if (in_array($command,['admin:install','starter:admin','admin:status'],true)) {
+                $installer=new AdminInstaller($this->basePath);
+                $this->print($command==='admin:status'?$installer->status():$installer->install($options));return 0;
+            }
+            if ($command === 'list' || $command === 'help') {
+                echo CommandCatalog::help($this->basePath, $command === 'help' ? ($argv[2] ?? null) : null);
+                return 0;
+            }
+            $extension = \Corevia\Core\ApplicationFiles::manifest($this->basePath)['commands'][$command] ?? null;
+            if ($extension !== null) {
+                $class = \Corevia\Core\ApplicationFiles::applicationClass($this->basePath, $extension['class']);
+                if (!is_subclass_of($class, ApplicationCommand::class)) { throw new \InvalidArgumentException('Command class must implement ApplicationCommand.'); }
+                $bootstrap = require $this->basePath . '/config/runtime.php';
+                $runtime = $bootstrap($this->basePath);
+                $app = $runtime['app'];
+                $output = $app->scope('cli', fn()=>$app->container->get($class)->run(new CommandInput($arguments, $options)));
+                if (is_int($output)) { return $output; }
+                $this->print($output); return 0;
+            }
+            if (in_array($command,['test:app','seed:run'],true)) {
+                if ($command==='seed:run' && (getenv('APP_ENV')?:'development')==='production') { throw new \LogicException('Development seed examples cannot run in production.'); }
+                $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);$app=$runtime['app'];
+                try {
+                    \Corevia\Persistence\GeneratedData::bind($app);
+                    $runtime['router']->routes();
+                    $section=$command==='test:app'?'tests':'seeders';
+                    $entries=\Corevia\Core\ApplicationFiles::manifest($this->basePath)[$section];
+                    if (isset($argv[2])) { $entries=[$argv[2]=>$entries[$argv[2]]??throw new \InvalidArgumentException('Unknown application declaration.')]; }
+                    $results=[];
+                    foreach ($entries as $name=>$entry) {
+                        $class=\Corevia\Core\ApplicationFiles::applicationClass($this->basePath,$entry['class']??'');
+                        $results[$name]=$command==='test:app'?$class::run():$app->container->get($class)->run();
+                    }
+                    $this->print(['passed'=>true,'results'=>$results]);return 0;
+                } finally { $app->shutdown(); }
+            }
+            if (in_array($command, ['migration:status','migration:up','migration:down'], true)) {
+                $this->print(MigrationPaths::run($this->basePath, $command, $options));
+                return 0;
+            }
+            if (in_array($command, array_map(static fn($kind)=>'make:'.$kind, ['controller','model','view','layout','request','middleware','route','service','job','command','test','seeder','factory','policy','resource','component','crud']), true)) {
+                $this->print((new MvcGenerator($this->basePath))->generate(substr($command,5),$argv[2]??'', $options));
+                return 0;
+            }
+            if (in_array($command, ['make:module','make:migration'], true)
+                || in_array($command, ['make:action','make:flow'], true) && isset($options['module'])) {
+                $this->print((new ScaffoldGenerator($this->basePath))->generate(substr($command, 5), $argv[2] ?? '', $options));
+                return 0;
+            }
+            if($command==='flow:validate'){
+                $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);
+                try{$report=$runtime['app']->flowDiagnostics($argv[2]??null);$this->print($report);return $report['valid']?0:1;}
+                finally{$runtime['app']->shutdown();}
             }
             if($command==='openapi:export'){
                 $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);
@@ -85,16 +134,35 @@ final readonly class Console
                 $auth=is_file($this->basePath.'/config/auth.php')?require $this->basePath.'/config/auth.php':[];$ai=is_file($this->basePath.'/config/ai.php')?require $this->basePath.'/config/ai.php':[];
                 $report=DeploymentInspector::inspect($this->basePath,$auth,$ai,isset($options['multi-host']));$this->print($report);return $report['ready']?0:1;
             }
-            if(in_array($command,['coordination:migrate','queue:status','queue:dispatch','queue:work'],true)){
-                if($command==='queue:work'&&array_diff(array_keys($options),['once','max','budget-ms'])){throw new \InvalidArgumentException('Unknown queue worker option.');}
-                $config=ConfigRepository::load($this->basePath.'/config/settings',getenv('APP_ENV')?:'development');$manager=new DatabaseManager($config->get('database',[]));$queue=new \Corevia\Persistence\SqlCoordinator($manager->sql($config->get('queue.connection')),$config->get('queue.prefix','cv_work'));
+            if(in_array($command,['coordination:migrate','queue:status','queue:dispatch','queue:work','queue:failed','queue:show','queue:retry','queue:cancel'],true)){
+                if($command==='queue:work'&&array_diff(array_keys($options),['once','max','budget-ms','lease','job-budget-ms'])){throw new \InvalidArgumentException('Unknown queue worker option.');}
+                $config=ConfigRepository::load($this->basePath.'/config/settings',getenv('APP_ENV')?:'development');$manager=new DatabaseManager($config->get('database',[]));$connection=$config->get('queue.connection');if($connection===null&&($config->get('database.connections.'.$config->get('database.default','json').'.driver')==='json')){$connection='sqlite';}$queue=new \Corevia\Persistence\SqlCoordinator($manager->sql($connection),$config->get('queue.prefix','cv_work'));
                 try{
                     if($command==='coordination:migrate'){$queue->migrate();$this->print(['migrated'=>true]);}
                     elseif($command==='queue:status'){$this->print($queue->status());}
+                    elseif($command==='queue:failed'){$input=new CommandInput([],$options);$this->print($queue->inspect('dead',$input->integer('limit',50,1,100)));}
+                    elseif($command==='queue:show'){$this->print($queue->describe($argv[2])??throw new \OutOfBoundsException('Job not found.'));}
+                    elseif($command==='queue:retry'){if(!$queue->retryDead($argv[2],$queue->clock())){throw new \LogicException('Only an unexpired dead job can be retried.');}$this->print(['id'=>$argv[2],'retried'=>true,'operation_key_preserved'=>true]);}
+                    elseif($command==='queue:cancel'){$result=$queue->cancel($argv[2],$queue->clock());if($result['status']==='not_found'){throw new \OutOfBoundsException('Job not found.');}$this->print($result);}
                     elseif($command==='queue:dispatch'){
                         if(!isset($options['idempotent'])){throw new \InvalidArgumentException('Explicit --idempotent is required for automatic retry.');}$file=$options['input']??throw new \InvalidArgumentException('Provide --input=private-json-file.');if(!is_file($file)||filesize($file)>1048576){throw new \InvalidArgumentException('Input must be a JSON file <=1 MiB.');}$input=json_decode(file_get_contents($file),true,64,JSON_THROW_ON_ERROR);if(!is_array($input)){throw new \InvalidArgumentException('Input must be an object or array.');}$this->print(['job_id'=>$queue->dispatch($argv[2]??'', $input,true,$queue->clock())]);
                     }else{
-                        $scopes=new \Corevia\Core\ScopeManager();$handlers=require $this->basePath.'/routes/jobs.php';if(is_callable($handlers)){$handlers=$handlers($queue,$scopes);}$maximum=isset($options['once'])?1:filter_var($options['max']??100,FILTER_VALIDATE_INT);if($maximum===false||$maximum<1||$maximum>1000){throw new \InvalidArgumentException('Choose --once or --max=1..1000.');}$worker=new \Corevia\Core\JobWorker($queue,$scopes,$handlers);$budget=isset($options['budget-ms'])?filter_var($options['budget-ms'],FILTER_VALIDATE_INT):null;if($budget===false){throw new \InvalidArgumentException('Invalid --budget-ms.');}$this->print(WorkerLoop::run(fn()=>$worker->once(),$maximum,$budget));
+                        $runtime=null;$scopes=new \Corevia\Core\ScopeManager();
+                        try{
+                            if(\Corevia\Core\ApplicationFiles::manifest($this->basePath)['jobs']!==[]){
+                                $bootstrap=require $this->basePath.'/config/runtime.php';$runtime=$bootstrap($this->basePath);$scopes=$runtime['app']->scopes;
+                            }
+                            $handlers=is_file($this->basePath.'/routes/jobs.php')?require $this->basePath.'/routes/jobs.php':[];
+                            if(is_callable($handlers)){$handlers=$handlers($queue,$scopes);}
+                            if(!is_array($handlers)){throw new \LogicException('Queue routes must return a handler map.');}
+                            if($runtime!==null){$handlers=GeneratedJobs::handlers($runtime['app'],$handlers);}
+                            $input=new CommandInput([],$options);$maximum=isset($options['once'])?1:$input->integer('max',100,1,1000);
+                            $lease=$input->integer('lease',120,10,3600);
+                            $jobBudget=isset($options['job-budget-ms'])?$input->integer('job-budget-ms',1,1,3600000):null;
+                            $budget=isset($options['budget-ms'])?$input->integer('budget-ms',1,1,3600000):null;
+                            $worker=new \Corevia\Core\JobWorker($queue,$scopes,$handlers,$lease,$jobBudget);
+                            $this->print(WorkerLoop::run(fn()=>$worker->once(),$maximum,$budget));
+                        }finally{if($runtime!==null){$runtime['app']->shutdown();}}
                     }
                 }finally{$manager->disconnect();}return 0;
             }
@@ -158,7 +226,15 @@ final readonly class Console
                 $this->print($artifact->summary());return 0;
             }
             if(in_array($command,['route:list','db:status','db:check','db:migrate'],true)){
-                if($command==='route:list'){$bootstrap=require $this->basePath.(getenv('COREVIA_PROFILE') || getenv('COREVIA_BUILD_ARTIFACT')?'/config/runtime.php':'/config/web.php');$runtime=$bootstrap($this->basePath);$app=$runtime['app'];$app->requireFeature('http');$this->print($runtime['router']->routes());return 0;}
+                if($command==='route:list'){$bootstrap=require $this->basePath.(getenv('COREVIA_PROFILE') || getenv('COREVIA_BUILD_ARTIFACT')?'/config/runtime.php':'/config/web.php');$runtime=$bootstrap($this->basePath);$app=$runtime['app'];$app->requireFeature('http');try {
+                    $routes=$runtime['router']->routes(true);
+                    foreach (['method','module','name','path'] as $filter) {
+                        if (!isset($options[$filter])) { continue; }
+                        $key=$filter==='module'?'owner':$filter;
+                        $routes=array_values(array_filter($routes,static fn($route)=>$filter==='method'?strtoupper($options[$filter])===$route[$key]:str_contains((string)($route[$key]??''),$options[$filter])));
+                    }
+                    $this->print($routes);return 0;
+                } finally { $app->shutdown(); }}
                 $environment=getenv('APP_ENV') ?: 'development';$storage=getenv('COREVIA_STORAGE') ?: $this->basePath.'/storage';
                 $configuration=ConfigRepository::load($this->basePath.'/config/settings',$environment,$storage.'/config-'.$environment.'.json');
                 $database=new DatabaseManager($configuration->get('database',[]));
@@ -187,12 +263,15 @@ final readonly class Console
             }
             if ($command === 'test') {
                 $status=0;$found=false;
-                foreach (['tests/run.php','tests/v2/kernel.php','tests/v2/flows.php','tests/v2/protocol.php','tests/v2/tooling.php','tests/v2/upgrade.php','tests/v2/diagnostics.php','tests/v2/security.php','tests/features/databases.php','tests/features/web.php','tests/v3/composition.php','tests/v3/scopes.php','tests/v3/units.php','tests/v3/artifact-boot.php','tests/v3/contracts.php','tests/v3/profiles.php','tests/v3/auth.php','tests/v3/auth-storage.php','tests/v3/auth-recovery.php','tests/v3/identity.php','tests/v3/mail.php','tests/v3/adapters.php','tests/v3/distributed.php','tests/v3/ai.php','tests/v3/services.php','tests/v3/release.php','tests/v3/operations.php','tests/v4/hosting-presets.php','tests/v4/workers.php','tests/v4/data.php','tests/v4/application-toolkit.php','tests/v4/api.php','tests/v4/catalog.php','tests/v4/tenants.php','tests/v4/reliability.php','tests/v4/webhooks.php','tests/v4/error-privacy.php','tests/v4/observability.php','tests/v4/cancellation.php','tests/v4/scheduler.php','tests/v4/resilience.php','tests/v4/connected.php','tests/v4/sync.php','tests/v4/ai-platform.php','tests/v4/knowledge.php','tests/v4/tools.php','tests/v4/human-tool-review.php','tests/v4/audit.php','tests/v4/service-accounts.php','tests/v4/account-lifecycle.php','tests/v4/organization-sso.php','tests/v4/passkey-storage.php'] as $test) {
+                foreach (['tests/run.php','tests/v2/kernel.php','tests/v2/flows.php','tests/v2/protocol.php','tests/v2/tooling.php','tests/v2/upgrade.php','tests/v2/diagnostics.php','tests/v2/security.php','tests/features/databases.php','tests/features/web.php','tests/v3/composition.php','tests/v3/scopes.php','tests/v3/units.php','tests/v3/artifact-boot.php','tests/v3/contracts.php','tests/v3/profiles.php','tests/v3/auth.php','tests/v3/auth-storage.php','tests/v3/auth-recovery.php','tests/v3/identity.php','tests/v3/mail.php','tests/v3/adapters.php','tests/v3/distributed.php','tests/v3/ai.php','tests/v3/services.php','tests/v3/release.php','tests/v3/operations.php','tests/v4/hosting-presets.php','tests/v4/workers.php','tests/v4/data.php','tests/v4/application-toolkit.php','tests/v4/api.php','tests/v4/catalog.php','tests/v4/tenants.php','tests/v4/reliability.php','tests/v4/webhooks.php','tests/v4/error-privacy.php','tests/v4/observability.php','tests/v4/cancellation.php','tests/v4/scheduler.php','tests/v4/resilience.php','tests/v4/connected.php','tests/v4/sync.php','tests/v4/ai-platform.php','tests/v4/knowledge.php','tests/v4/tools.php','tests/v4/human-tool-review.php','tests/v4/audit.php','tests/v4/service-accounts.php','tests/v4/account-lifecycle.php','tests/v4/organization-sso.php','tests/v4/passkey-storage.php','tests/v402/data-views.php','tests/v402/flow-validation.php','tests/v402/branching.php','tests/v402/queue.php','tests/v402/admin-storage.php','tests/v402/errors.php'] as $test) {
                     if(!is_file($this->basePath.'/'.$test)){
                         if(is_dir($this->basePath.'/packages/core/src')){throw new \LogicException('Missing framework test entry point: '.$test);}
                         continue;
                     }$found=true;
                     passthru(escapeshellarg(PHP_BINARY).' '.escapeshellarg($this->basePath.'/'.$test),$code); if ($code!==0) { $status=1; }
+                }
+                if (\Corevia\Core\ApplicationFiles::manifest($this->basePath)['tests']!==[]) {
+                    $found=true;if($this->run([$argv[0],'test:app'])!==0){$status=1;}
                 }
                 if(!$found){throw new \LogicException('No test entry point found. Add tests/run.php to your application.');}
                 return $status;
@@ -221,7 +300,7 @@ final readonly class Console
                 return 0;
             }
             if (str_starts_with($command, 'make:')) {
-                return $this->generate(substr($command, 5), $argv[2] ?? '');
+                return $this->generate(substr($command, 5), $argv[2] ?? '', isset($options['dry-run']));
             }
             if ($command === 'serve') {
                 $profile=getenv('COREVIA_PROFILE')?:null;
@@ -370,7 +449,7 @@ final readonly class Console
         echo json_encode($value, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;
     }
 
-    private function generate(string $kind, string $name): int
+    private function generate(string $kind, string $name, bool $preview = false): int
     {
         if (!preg_match('/^[A-Z][A-Za-z0-9]*$/D', $name)) {
             throw new \InvalidArgumentException('Use a PascalCase name.');
@@ -383,17 +462,11 @@ final readonly class Console
             'event' => ["app/Generated/Events/$name.php", $header . "namespace App\\Generated\\Events;\n\nfinal readonly class $name implements \\JsonSerializable\n{\n    public function __construct(public array \$payload) {}\n    public function jsonSerialize(): array { return \$this->payload; }\n}\n"],
             default => throw new \InvalidArgumentException('Unknown generator.'),
         };
-        $path = $this->basePath . '/' . $file;
-        if (!is_dir(dirname($path))) {
-            mkdir(dirname($path), 0755, true);
-        }
-        $handle = @fopen($path, 'x');
-        if ($handle === false) {
-            throw new \RuntimeException('File exists or cannot be created.');
-        }
-        fwrite($handle, $source);
-        fclose($handle);
-        echo 'Created ' . $file . '. Register it explicitly in your module/bootstrap.' . PHP_EOL;
+        $plan = new ScaffoldPlan($this->basePath);
+        $plan->create($file, $source);
+        $report = $plan->apply($preview);
+        if ($preview) { $this->print($report); }
+        else { echo 'Created ' . $file . '. Register it explicitly in your module/bootstrap.' . PHP_EOL; }
         return 0;
     }
 }

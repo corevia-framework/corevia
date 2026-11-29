@@ -2,8 +2,32 @@
 declare(strict_types=1);
 namespace Corevia\Auth;
 /** Shared identity invariants. Transaction callbacks must have no external side effects. */
-abstract readonly class AtomicAuthStore implements PasskeyStore
+abstract readonly class AtomicAuthStore implements PasskeyStore, IdentityDirectory
 {
+    public function directory(int $page=1,int $perPage=20,string $search=''):array
+    {
+        if($page<1||$perPage<1||$perPage>100||($page-1)*$perPage>1000000||strlen($search)>200){throw new \InvalidArgumentException('Invalid directory query.');}
+        return $this->transaction(static function(array &$data)use($page,$perPage,$search):array{
+            $rows=[];
+            foreach($data['users'] as $user){
+                if($search!==''&&stripos($user['email'],$search)===false){continue;}
+                $security=$data['state']['user:'.$user['id']]??[];
+                $rows[]=['id'=>$user['id'],'name'=>$user['name'],'email'=>$user['email'],'active'=>!($security['disabled']??false)&&!isset($security['lifecycle_deletion'])];
+            }
+            usort($rows,static fn($a,$b)=>[$a['email'],$a['id']]<=>[$b['email'],$b['id']]);
+            $total=count($rows);
+            return ['data'=>array_slice($rows,($page-1)*$perPage,$perPage),'page'=>$page,'per_page'=>$perPage,'total'=>$total,'last_page'=>max(1,(int)ceil($total/$perPage))];
+        });
+    }
+    public function directorySummary():array
+    {
+        return $this->transaction(static function(array &$data):array{
+            $active=0;
+            foreach($data['users'] as $user){$state=$data['state']['user:'.$user['id']]??[];if(!($state['disabled']??false)&&!isset($state['lifecycle_deletion'])){$active++;}}
+            return ['users'=>count($data['users']),'active_users'=>$active];
+        });
+    }
+
     abstract protected function transaction(callable $work,?int $now=null):mixed;
     public function findUser(string $email):?array{return $this->transaction(static fn(array &$data):?array=>isset($data['users'][$email])?$data['users'][$email]+['auth_version'=>0,'email_verified_at'=>null]:null);}
     public function userById(string $id):?array{return $this->transaction(static function(array &$data)use($id):?array{foreach($data['users'] as $user){if(($user['id']??null)===$id){return $user+['auth_version'=>0,'email_verified_at'=>null];}}return null;});}

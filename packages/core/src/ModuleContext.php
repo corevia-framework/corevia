@@ -20,6 +20,9 @@ final class ModuleContext
     {
         $this->assertRegistering();
         foreach ($actions as $name => $class) {
+            if (isset($this->registeredActions[$name])) {
+                throw new \InvalidArgumentException('Duplicate action registration: ' . $name);
+            }
             if (!is_subclass_of($class, Action::class)) {
                 throw new \InvalidArgumentException('Invalid action: ' . $class);
             }
@@ -32,6 +35,9 @@ final class ModuleContext
     {
         $this->assertRegistering();
         foreach ($flows as $flow) {
+            if (isset($this->registeredFlows[$flow->name])) {
+                throw new \InvalidArgumentException('Duplicate flow registration: ' . $flow->name);
+            }
             $this->registeredFlows[$flow->name] = $flow;
         }
     }

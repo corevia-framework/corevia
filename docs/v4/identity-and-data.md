@@ -35,12 +35,12 @@ Service accounts belong to the organization, not automatically to their creating
 
 ## Optional passkeys
 
-The `WebAuthnVerifier` bridge uses [web-auth/webauthn-lib](https://github.com/web-auth/webauthn-framework), tested locally at **5.3.12**. The bridge accepts patched 5.3 releases from 5.3.12; other minor branches require validation before changing its support guard. Composer advisory blocking remains enabled. The isolated test dependency is locked under `tests/v4/passkey-dependencies/`; it is not a mandatory framework runtime dependency.
+The `WebAuthnVerifier` bridge uses [web-auth/webauthn-lib](https://github.com/web-auth/webauthn-framework), tested locally at **5.3.17**. The bridge accepts stable patched 5.3 releases from 5.3.13; other minor branches require validation before changing its support guard. Composer advisory blocking remains enabled. The isolated test dependency is locked under `tests/v4/passkey-dependencies/`; it is not a mandatory framework runtime dependency.
 
 For an application choosing this feature, install its optional dependency on the build machine:
 
 ```sh
-composer require 'web-auth/webauthn-lib:~5.3.12'
+composer require 'web-auth/webauthn-lib:~5.3.13'
 ```
 
 Then set `AUTH_PASSKEYS=true` in private application configuration. The generated routes create `Passkeys` and mount registration/login/list/removal APIs only when explicitly enabled. Custom identity adapters must implement the optional `PasskeyStore` capability. JSON, SQLite and the NoSQL snapshot implementation support atomic ownership and credential-state compare/update; real SQL/MongoDB service acceptance is still required for the new paths.

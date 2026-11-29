@@ -16,6 +16,7 @@ final class ModuleRegistry
     private ?Container $container = null;
     private ?Capabilities $capabilities = null;
     private bool $canonical = false;
+    private array $priorities = [];
     private ?CompositionPlan $plan = null;
 
     public function __construct(private readonly Logger $logger)
@@ -45,7 +46,7 @@ final class ModuleRegistry
         $this->capabilities = $capabilities ?? new Capabilities();
         if ($this->canonical) {
             $disabled = array_keys(array_filter($this->health, static fn (array $health): bool => $health['status'] === 'disabled'));
-            $this->plan = CompositionPlan::resolve($this->modules, $disabled);
+            $this->plan = CompositionPlan::resolve($this->modules, $disabled, $this->priorities);
             foreach ($this->plan->order as $name) {
                 foreach ($this->plan->definitions[$name]['requires'] as $capability) {
                     if (!$this->capabilities->has($capability)) { throw new \LogicException('Unavailable composition capability: ' . $capability); }
@@ -109,7 +110,10 @@ final class ModuleRegistry
                 $collect($dependency);
             }
             foreach ($context->registeredFlows as $flow) {
-                foreach ($flow->steps as $step) {
+                $graphErrors=FlowGraph::errors($flow);
+                if($graphErrors!==[]){throw new \RuntimeException($graphErrors[0]['code'].' at step '.$graphErrors[0]['step'].': '.$graphErrors[0]['message']);}
+                foreach ($flow->steps as $index=>$step) {
+                    if(isset($flow->controls[$index])){continue;}
                     $referenced = $step->checkpoint !== null ? [] : ($step->parallelActions ?: [$step->action]);
                     if ($step->compensation !== null) { $referenced[] = $step->compensation; }
                     foreach ($referenced as $action) {
@@ -135,9 +139,33 @@ final class ModuleRegistry
         }
     }
 
+    /** Healthy owner plus its declared dependency closure; no discovery or execution. */
+    public function actionDeclarations(string $module):array
+    {
+        $actions=[];$seen=[];
+        $collect=function(string $name)use(&$collect,&$actions,&$seen):void{
+            if(isset($seen[$name])){return;}$seen[$name]=true;
+            $context=$this->contexts[$name]??throw new \OutOfBoundsException('Module context is unavailable.');
+            $actions+=$context->registeredActions;
+            foreach($this->dependencies($name) as $dependency){$collect($dependency);}
+        };
+        $collect($module);return $actions;
+    }
+
     public function health(): array
     {
         return $this->health;
+    }
+
+    public function priority(string $id, int $priority): void
+    {
+        if ($this->registered || abs($priority) > 1000) { throw new \LogicException('Set a bounded priority before module registration.'); }
+        $this->priorities[$id] = $priority;
+    }
+
+    public function moduleClass(string $id): ?string
+    {
+        return isset($this->modules[$id]) ? $this->modules[$id]::class : null;
     }
 
     public function contexts(): array

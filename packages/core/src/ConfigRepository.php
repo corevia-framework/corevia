@@ -7,6 +7,16 @@ namespace Corevia\Core;
 /** JSON-compatible configuration, with explicit trusted PHP files and environment overlays. */
 final class ConfigRepository
 {
+    /** Audited loader for one explicitly named application configuration file. */
+    public static function applicationFile(string $base,string $name):array
+    {
+        if(!preg_match('/^[a-z][a-z0-9_-]{0,63}\\.php$/D',$name)){throw new \InvalidArgumentException('Use a named application configuration file.');}
+        $path=ApplicationFiles::path($base,'config/'.$name,true);
+        $value=require $path;
+        if(!is_array($value)){throw new \InvalidArgumentException('Application configuration must return an array.');}
+        return $value;
+    }
+
     private bool $frozen = false;
 
     public function __construct(private array $values = [])

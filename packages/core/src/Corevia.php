@@ -18,6 +18,7 @@ final class Corevia
     private ?FlowEngine $engine = null;
     private ?RuntimeProfile $runtimeProfile = null;
     private bool $profileRegistration = false;
+    private bool $generatedRegistration = false;
 
     private function __construct(public readonly string $basePath, public readonly RunStore $store, public readonly Logger $logger, ?ConfigRepository $config = null, ?Capabilities $capabilities = null)
     {
@@ -118,6 +119,10 @@ final class Corevia
 
     public function boot(array $config = []): void
     {
+        if (!$this->generatedRegistration) {
+            GeneratedModules::register($this);
+            $this->generatedRegistration = true;
+        }
         $this->kernel->boot(function () use ($config): void {
             $modules = $this->config->get('modules', []);
             if (!is_array($modules)) {
@@ -168,8 +173,29 @@ final class Corevia
                 $this->events->on($event, $handler);
             }
         }
-        $this->engine = new FlowEngine(new ActionRunner($this->container), $this->store, $this->events, $this->logger, $this->actions, $this->container->has(ParallelExecutor::class) ? $this->container->get(ParallelExecutor::class) : null);
+        foreach($this->registry->contexts() as $context){
+            foreach($context->registeredFlows as $name=>$flow){$this->flowActions[$name]=array_intersect_key($this->actions,$this->registry->actionDeclarations($context->module));}
+        }
+        $this->engine = new FlowEngine(new ActionRunner($this->container), $this->store, $this->events, $this->logger, $this->actions, $this->container->has(ParallelExecutor::class) ? $this->container->get(ParallelExecutor::class) : null,$this->flowActions);
     }
+
+    public function flowDiagnostics(?string $name=null): array
+    {
+        $reports=[];
+        foreach ($name===null?$this->flows:[$name=>$this->flow($name)] as $flow) {
+            $reports[$flow->name]=FlowValidator::inspect($flow,$this->flowActions[$flow->name]??$this->actions,$this->container->has(ParallelExecutor::class));
+            foreach($this->registry->contexts() as $context){
+                if(($context->registeredFlows[$flow->name]??null)!==$flow){continue;}
+                $reports[$flow->name]['owner']=$context->module;
+                $class=$this->registry->moduleClass($context->module);
+                $file=$class===null?false:(new \ReflectionClass($class))->getFileName();
+                $reports[$flow->name]['source']=$file===false?null:str_replace('\\','/',str_starts_with($file,$this->basePath)?substr($file,strlen($this->basePath)+1):$file);
+            }
+        }
+        return ['valid'=>!in_array(false,array_column($reports,'valid'),true),'flows'=>$reports];
+    }
+
+    private array $flowActions = [];
 
     public function flows(): array
     {

@@ -13,9 +13,12 @@ final class Router
 {
     public function documentedRoutes():array
     {
+        $this->loadGenerated();
         return array_map(static fn(Route $route):array=>['method'=>$route->method,'path'=>$route->path,'documentation'=>$route->documentation()],$this->routes);
     }
     private array $routes = [];
+    private bool $generatedLoaded = false;
+    private array $resourceApiPrefixes = [];
     private string $prefix = '';
     private string $namePrefix = '';
     private array $groupMiddleware = [];
@@ -35,7 +38,7 @@ final class Router
         if(!str_starts_with($path,'/') || str_contains($path,'?') || str_contains($path,'#') || preg_match('/[\x00-\x20]/',$path)){throw new \InvalidArgumentException('Invalid route path.');}
         preg_match_all('/\{([A-Za-z_][A-Za-z0-9_]*)\}/',$path,$parameters);
         if(count($parameters[1])!==count(array_unique($parameters[1]))){throw new \InvalidArgumentException('Duplicate path parameter.');}
-        foreach($this->routes as $registered){if($registered->method===$method && $registered->path===$path){throw new \InvalidArgumentException('Duplicate route.');}}
+        foreach($this->routes as $registered){if($registered->method===$method && preg_replace('/\\{[A-Za-z_][A-Za-z0-9_]*\\}/','{}',$registered->path)===preg_replace('/\\{[A-Za-z_][A-Za-z0-9_]*\\}/','{}',$path)){throw new \InvalidArgumentException('Duplicate route.');}}
         $closure=function(Request $request)use($handler):Response{
             $output=$this->invoke($handler,$request);
             return $output instanceof Response?$output:(is_string($output)?Response::html($output):new Response($output));
@@ -143,20 +146,57 @@ final class Router
         });
     }
 
-    public function routes(): array
+    public function resourceApiPrefix(string $path): void { $this->resourceApiPrefixes[] = rtrim($path,'/'); }
+
+    private ?\Throwable $providerError = null;
+
+    private function loadGenerated(): void
     {
-        return array_map(static fn (Route $route): array => ['method' => $route->method, 'path' => $route->path, 'name' => $route->routeName], $this->routes);
+        if($this->providerError!==null){throw $this->providerError;}
+        if($this->generatedLoaded){return;}
+        $this->generatedLoaded=true;
+        if(!is_file($this->app->basePath.'/config/scaffolds.json')){return;}
+        $before=$this->routes;$prefixes=$this->resourceApiPrefixes;
+        try{
+            $provider=\Corevia\Core\ApplicationFiles::manifest($this->app->basePath)['route_provider'];
+            if($provider===null){return;}
+            if(str_starts_with($provider,'App'.'\\')){\Corevia\Core\ApplicationFiles::applicationClass($this->app->basePath,$provider);}
+            if(!is_subclass_of($provider,RouteProvider::class)){throw new \InvalidArgumentException('Configured provider must implement the HTTP RouteProvider port.');}
+            $provider::register($this->app,$this);
+        }catch(\Throwable $error){
+            $this->routes=$before;$this->resourceApiPrefixes=$prefixes;$this->providerError=$error;throw $error;
+        }
+    }
+
+    public function routes(bool $detailed = false): array
+    {
+        $this->loadGenerated();
+        return array_map(static fn(Route $route):array=>[
+            'method'=>$route->method,'path'=>$route->path,'name'=>$route->routeName,
+            ...($detailed?['owner'=>$route->owner,'handler'=>$route->handlerName,
+                'middleware'=>array_map(static fn(Middleware $item):string=>$item::class,$route->middlewares)]:[]),
+        ], $this->routes);
     }
 
     public function dispatch(Request $request): Response
     {
+        $this->loadGenerated();
         if ($this->app->scopes->current() === null) { return $this->app->scope('http', fn (): Response => $this->dispatch($request)); }
         $safeId = static fn (string $id): string => preg_match('/^[A-Za-z0-9_.:-]{1,128}$/D', $id) ? $id : bin2hex(random_bytes(16));
         $id = $safeId($request->header('x-request-id'));
         $trace = $safeId($request->header('x-trace-id'));
         $headers = ['X-Request-Id' => $id, 'X-Trace-Id' => $trace, 'X-Content-Type-Options' => 'nosniff'];
         $request = new Request($request->method, $request->path, [...array_change_key_case($request->headers), 'x-request-id' => $id, 'x-trace-id' => $trace], $request->body, $request->params, $request->attributes);
-        $error = static fn (string $code, int $status): Response => new Response(Protocol::response($id, ActionResult::failure($code, $code), $trace), $status, $headers);
+        $isResourceApi=false;
+        foreach ($this->resourceApiPrefixes as $prefix) { if ($request->path===$prefix || str_starts_with($request->path,$prefix.'/')) { $isResourceApi=true;break; } }
+        $error = function(string $code,int $status,?\Throwable $exception=null)use($isResourceApi,$request,$id,$trace,&$headers):Response{
+            if(!$isResourceApi&&ErrorPage::wantsHtml($request)){
+                return ErrorPage::render($status,$request,$id,$exception,$this->app->config,$this->app->basePath)
+                    ->withHeaders([...$headers,'Vary'=>isset($headers['Vary'])?'Accept, '.$headers['Vary']:'Accept']);
+            }
+            return $isResourceApi?ApiResponse::error($code,$code,$status)->withHeaders($headers)
+                :new Response(Protocol::response($id,ActionResult::failure($code,$code),$trace),$status,$headers);
+        };
         $origin = $request->header('origin');
         if ($origin !== '') {
             $sameOrigin=$request->header('host')!=='' && strcasecmp($origin,($request->attributes['scheme'] ?? 'http').'://'.$request->header('host'))===0;
@@ -183,6 +223,13 @@ final class Router
                     continue;
                 }
                 $pathMatched = true;
+                if ($route->methodOverride && $request->method==='POST' && str_starts_with(strtolower($request->header('content-type')),'application/x-www-form-urlencoded')) {
+                    $override=$request->input()['_method']??null;
+                    if ($override!==null) {
+                        if (!is_string($override) || !in_array($override,['PUT','PATCH','DELETE'],true)) { throw new \InvalidArgumentException('Invalid form method override.'); }
+                        $request=new Request($override,$request->path,$request->headers,$request->body,$request->params,$request->attributes);
+                    }
+                }
                 if ($route->method !== $request->method && !($request->method==='HEAD' && $route->method==='GET')) {
                     continue;
                 }
@@ -201,8 +248,8 @@ final class Router
         } catch (\DomainException $exception) {
             return $error($exception->getMessage() === 'IDEMPOTENCY_CONFLICT' ? 'IDEMPOTENCY_CONFLICT' : 'CONFLICT', 409);
         } catch (\Throwable $exception) {
-            $this->app->logger->log('error', 'HTTP request failed', ['request_id' => $id, 'trace_id' => $trace, 'exception' => $exception::class]);
-            return $error('INTERNAL_ERROR', 500);
+            $this->app->logger->log('error', 'HTTP request failed', ['request_id' => $id, 'trace_id' => $trace, 'exception' => \Corevia\Core\ExceptionIdentity::name($exception)]);
+            return $error('INTERNAL_ERROR', 500, $exception);
         }
     }
 }

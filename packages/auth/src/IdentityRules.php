@@ -10,7 +10,7 @@ final class IdentityRules
     {
         if(($after['id']??null)!==$before['id']){throw new \LogicException('Account IDs cannot be changed.');}
         foreach(['name','email','password_hash'] as $field){if(!is_string($after[$field]??null) || $after[$field]===''){throw new \LogicException('Invalid account mutation.');}}
-        $revoke=$change->revoke || $change->delete || isset($oldSecurity['lifecycle_deletion'])!==isset($security['lifecycle_deletion']) || $before['email']!==$after['email'] || $before['password_hash']!==$after['password_hash'] || ($oldSecurity['mfa']['secret']??null)!==($security['mfa']['secret']??null) || ($oldSecurity['roles']??[])!==($security['roles']??[]) || ($oldSecurity['tenants']??[])!==($security['tenants']??[]) || ($oldSecurity['oauth']??[])!==($security['oauth']??[]) || PasskeyRules::material($oldSecurity)!==PasskeyRules::material($security);
+        $revoke=($oldSecurity['disabled']??false)!==($security['disabled']??false) || $change->revoke || $change->delete || isset($oldSecurity['lifecycle_deletion'])!==isset($security['lifecycle_deletion']) || $before['email']!==$after['email'] || $before['password_hash']!==$after['password_hash'] || ($oldSecurity['mfa']['secret']??null)!==($security['mfa']['secret']??null) || ($oldSecurity['roles']??[])!==($security['roles']??[]) || ($oldSecurity['tenants']??[])!==($security['tenants']??[]) || ($oldSecurity['oauth']??[])!==($security['oauth']??[]) || PasskeyRules::material($oldSecurity)!==PasskeyRules::material($security);
         if($before['email']!==$after['email']){$after['email_verified_at']=null;}
         $after['auth_version']=($before['auth_version']??0)+($revoke?1:0);return $revoke;
     }

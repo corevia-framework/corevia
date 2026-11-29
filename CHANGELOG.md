@@ -1,5 +1,27 @@
 # Changelog
 
+## 4.0.2 - Unreleased
+
+- Keep request Content-Length validation compatible with minimal PHP installations by removing the optional ctype dependency. Add extension-disabled request and root/split HTTP regressions, retaining malformed/oversized request rejection.
+
+- Redesign the authenticated admin workspace with neutral surfaces, ten theme accents, active icon navigation, responsive data tables, aligned forms, grouped settings, real activity and permission-aware shortcuts. Keep existing routes, data, authentication and custom application views intact.
+
+- Redesign administrator sign-in as a standalone responsive branded card, with full-width accessible fields, password-manager hints, expandable MFA and inline errors. Generate an app-owned login view for new installs and retain a fallback for existing installs without changing credentials or authentication controls.
+
+- Add responsive browser error pages and opt-in local debug diagnostics for request/bootstrap failures, with production/staging privacy, sanitized stack labels/messages, safe CSP and buffered partial-output cleanup. Preserve JSON/CVP responses and cover root/split front controllers with real HTTP and browser checks.
+
+- Expand admin presets from three to ten with Emerald, Violet, Rose, Amber, Slate, Ocean and Midnight. Share palette validation across installation/settings/rendering; add explicit preset application, preserve custom color overrides and test all themes on Bootstrap/Tailwind with persisted layout and text contrast checks.
+
+- Reject vulnerable or prerelease optional WebAuthn verifier versions below stable 5.3.13; update the isolated acceptance lock to web-auth/webauthn-lib 5.3.17 and symfony/serializer 7.4.25 after the live advisory audit reported eight advisories. Add a minimum-version regression check without adding a root runtime dependency.
+
+- Add explicit module/action/flow registration, module-aware checksummed migration scaffolds, discoverable command metadata and safe V3/V4 source-baseline upgrade fixtures.
+- Add individual application-owned MVC, request, middleware, route, service, job, command, test, seeder, factory, policy, serializer and component generators with collision checks and dry runs.
+- Add complete prepared-PDO web/API CRUD generation with typed validation, pagination, CSRF, authorization, safe serialization, explicit transactions and real generated application tests.
+- Add a one-command Bootstrap/Tailwind admin installer with secure first-administrator setup, resumable owned installation, database-backed users/roles/permissions/settings/audit, profile/session controls, private branding uploads and tested access denials.
+- Add escaped template inheritance, sections, partials and explicit trusted HTML; retain existing PHP views and React auth starters.
+- Add opt-in durable conditional branching and fenced SQL job supervision, cooperative cancellation, heartbeat/recovery and private operator commands without changing legacy linear flow fingerprints or the existing WorkQueue interface.
+- Retain Composer project distribution, CVP/1 and CVP/2 and existing SDK versions; add installation, runtime, browser, security-boundary and upgrade regression coverage. External-service/device acceptance is documented separately.
+
 ## 4.0.1 - 21 November 2026
 
 - Prepare the existing `corevia-framework/corevia` project for Composer/Packagist installation without adding runtime dependencies or changing framework APIs.

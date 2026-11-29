@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+ini_set('display_errors','0');ini_set('display_startup_errors','0');ini_set('zend.exception_ignore_args','1');
+
 // Only public/ is a document root. This allowlist is for PHP's development router.
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $assets = ['app.css','app.js','icon.svg','auth.css','auth.js','auth.js.LEGAL.txt',
@@ -19,16 +21,34 @@ if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET','HEAD'], true)
     return;
 }
 
+$errorBufferLevel=ob_get_level();ob_start();
 try {
     require_once dirname(__DIR__) . '/autoload.php';
     $bootstrap = require dirname(__DIR__) . '/config/runtime.php';
     $runtime = $bootstrap(dirname(__DIR__));
-    $runtime['router']->dispatch(\Corevia\Http\Request::fromGlobals())->send();
+    $response=$runtime['router']->dispatch(\Corevia\Http\Request::fromGlobals());
+    if($response->status>=500){while(ob_get_level()>$errorBufferLevel){ob_end_clean();}ob_start();}
+    if($response->body instanceof \Closure){while(ob_get_level()>$errorBufferLevel){ob_end_clean();}}
+    $response->send();
+} catch (LengthException) {
+    while(ob_get_level()>$errorBufferLevel){ob_end_clean();}ob_start();
+    $request=\Corevia\Http\ErrorPage::fromGlobals();
+    if(\Corevia\Http\ErrorPage::wantsHtml($request)){\Corevia\Http\ErrorPage::render(413,$request,basePath:dirname(__DIR__))->send();}
+    else{http_response_code(413);header('Content-Type: application/json');echo '{"error":"Request too large"}';}
 } catch (Throwable $error) {
-    error_log('Corevia bootstrap failed: ' . $error::class);
-    http_response_code(500);
-    header('Content-Type: application/json');
-    echo '{"error":"Application unavailable"}';
+    while(ob_get_level()>$errorBufferLevel){ob_end_clean();}ob_start();
+    if(class_exists(\Corevia\Http\ErrorPage::class)){
+        $request=\Corevia\Http\ErrorPage::fromGlobals();$reference=\Corevia\Http\ErrorPage::reference($request->header('x-request-id'));
+        error_log('Corevia bootstrap failed reference='.$reference.' exception='.\Corevia\Core\ExceptionIdentity::name($error));
+        if(\Corevia\Http\ErrorPage::wantsHtml($request)){
+            \Corevia\Http\ErrorPage::render(500,$request,$reference,$error,$runtime['app']->config??null,dirname(__DIR__))->send();
+        }else{http_response_code(500);header('Content-Type: application/json');echo '{"error":"Application unavailable"}';}
+    }else{
+        error_log('Corevia bootstrap failed.');
+        http_response_code(500);header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><html lang="en"><meta charset="utf-8"><title>Application unavailable</title><h1>Application unavailable</h1><p>Please try again shortly.</p></html>';
+    }
 } finally {
-    if (isset($runtime)) { $runtime['app']->shutdown(); }
+    if (isset($runtime)) { try{$runtime['app']->shutdown();}catch(Throwable){error_log('Corevia shutdown failed.');} }
+    while(ob_get_level()>$errorBufferLevel){if(($_SERVER['REQUEST_METHOD']??'GET')==='HEAD'){ob_end_clean();}else{ob_end_flush();}}
 }
