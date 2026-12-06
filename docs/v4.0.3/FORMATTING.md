@@ -50,11 +50,16 @@ and adapter runtime dependencies are unchanged.
 ## Dart
 
 ```sh
+cd sdk/dart
+dart pub get
+cd ../..
 dart format sdk/dart examples/mobile tests/v3/contracts.dart
 dart format --output=none --set-exit-if-changed sdk/dart examples/mobile tests/v3/contracts.dart
 dart analyze sdk/dart
 ```
 
+Resolve package metadata before formatting so Dart uses the language version declared
+by `sdk/dart/pubspec.yaml`, including in a fresh checkout. CI performs the same setup.
 Use the supported Dart SDK. Generated cross-runtime contract files are intentionally
 excluded from source formatting so contract compiler `--check` remains deterministic.
 

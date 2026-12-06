@@ -92,6 +92,8 @@ is required to run the framework or generate an application. Existing applicatio
 files are preserved during upgrades and admin integration. See the
 [formatting guide](docs/v4.0.3/FORMATTING.md) for Python/Dart commands, template handling,
 excluded generated/bundled artifacts and tests.
+For Dart development, run `dart pub get` inside `sdk/dart` before formatting so fresh
+checkouts use the package's declared language version consistently with CI.
 
 ## Features introduced in v4.0.2
 

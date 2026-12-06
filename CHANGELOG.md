@@ -2,6 +2,8 @@
 
 ## 4.0.3 - 7 December 2026
 
+- Resolve Dart package metadata before format checks so fresh checkouts and CI use the declared SDK language version consistently; document the prerequisite without changing Dart runtime code or the supported SDK constraint.
+
 - Reformat first-party PHP, mixed PHP/HTML views, JavaScript/React, CSS, JSON, Python and Dart for readable indentation, spacing and multiline declarations. Expand embedded MVC generator templates so new applications inherit readable source. Add EditorConfig, pinned development-only formatters, repeatable check commands and regression coverage for template escaping, literal content and PHP 8.2 dynamic-class syntax; preserve bundled assets, generated contract bytes and application-owned files during upgrades.
 
 - Add native make:crud --admin integration with the installed workspace layout/theme/branding, clean web/API routes, resource-specific permissions, authorized grouped menus and shared functional CRUD components. Add declarative integration/regeneration for existing resources without replacing PHP, migrations, custom middleware or standalone routes; verify ownership, collisions and runtime guards, and cover both admin stacks with real CLI/HTTP/browser tests.

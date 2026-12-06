@@ -210,6 +210,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - run: dart pub get
+        working-directory: sdk/dart
       - run: dart format --output=none --set-exit-if-changed sdk/dart examples/mobile tests/v3/contracts.dart
       - run: dart analyze
         working-directory: sdk/dart

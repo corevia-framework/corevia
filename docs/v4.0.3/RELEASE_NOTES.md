@@ -8,6 +8,8 @@ language SDKs and optional integrations.
 
 ## Fixes and improvements
 
+- Resolve Dart package metadata before format checks so fresh-checkout CI uses the declared package language version, matching local development. Dart runtime code and SDK constraints remain unchanged.
+
 - Reformat first-party PHP, mixed PHP/HTML views, JavaScript/React, CSS, JSON, Python and Dart with consistent spacing and indentation. Expand MVC generator source templates and generated views; add EditorConfig, pinned optional contributor formatters, check commands and regression tests. Preserve literal template content, PHP 8.2 syntax, bundled assets, generated contract fixtures and existing application-owned source during upgrades.
 
 - Integrate make:crud --admin with the installed admin shell, scoped action permissions, authorized grouped menus and shared CRUD views; preserve existing resource PHP/business logic and standalone routes with tested declarative integration and regeneration.
