@@ -7,9 +7,9 @@
       },
       "files": {
         "auth-LICENSES.txt": "408552a46566195d933e41994e7596dffab200d4304afb918859aa163877260e",
-        "auth-account.js": "b8203a8ca30ac0c54fd0db22d670e6df2aa70781ca301e82626ba60e923e97c5",
-        "auth-presentation.js": "bc19309928987157a4c19bca13d4b3ccf3d3d6f263ccf3849a32196317f88026",
-        "auth.css": "db9d717807b039c2ffe4b9edb52852f5049bdf13ca2aae19596a557f5b701793"
+        "auth-account.js": "817c253f785b5f73488284022aae088793a9dcc286993e9e72554708b17d5027",
+        "auth-presentation.js": "206800badf898a64939a3d93c3ab08dc72d6ef7b189f6414452495bc9bc743b1",
+        "auth.css": "80762d19cab647791106ef1b4f0093773eeeb237b1bc837ac60d0388da35fe5a"
       }
     },
     "tailwind": {
@@ -19,9 +19,9 @@
       },
       "files": {
         "auth-LICENSES.txt": "9c8eda97de33420aa7b221858ada6c5fcd83fbbf513e4eba8d0cdf505bdcf551",
-        "auth-account.js": "b8203a8ca30ac0c54fd0db22d670e6df2aa70781ca301e82626ba60e923e97c5",
-        "auth-presentation.js": "bc19309928987157a4c19bca13d4b3ccf3d3d6f263ccf3849a32196317f88026",
-        "auth.css": "4cbf4d9acc7025d342a177d167a480328c6b891f72cacea016ca330b6e4a7789"
+        "auth-account.js": "817c253f785b5f73488284022aae088793a9dcc286993e9e72554708b17d5027",
+        "auth-presentation.js": "206800badf898a64939a3d93c3ab08dc72d6ef7b189f6414452495bc9bc743b1",
+        "auth.css": "922e0ebd6547c095041c3db7342f665252bc1fea9b12486ca5e9ec2fba9da9fd"
       }
     },
     "react": {
@@ -34,10 +34,10 @@
       },
       "files": {
         "auth-LICENSES.txt": "61f5ce9a64e584379461abe83505d0897f1861f5b043ec0f469c708829c3e31a",
-        "auth-account.js": "b8203a8ca30ac0c54fd0db22d670e6df2aa70781ca301e82626ba60e923e97c5",
-        "auth-presentation.js": "bc19309928987157a4c19bca13d4b3ccf3d3d6f263ccf3849a32196317f88026",
-        "auth.css": "4d6a350d9d4b62c29d5791a230cffe9525e843a38031f676531db2d19fcb4280",
-        "auth.js": "658ab08a100c800e1d72761f165ca20129687f5e9ad55c2771b3ff1a2b840140",
+        "auth-account.js": "817c253f785b5f73488284022aae088793a9dcc286993e9e72554708b17d5027",
+        "auth-presentation.js": "206800badf898a64939a3d93c3ab08dc72d6ef7b189f6414452495bc9bc743b1",
+        "auth.css": "ec1976bb71d618bd659c2a3923dd956f5174d07a9f66b369dd9c711d2f600494",
+        "auth.js": "9c27ee5c5964653e04263c5540f2a3d2b9a6cd30867d669ebebe2dbca77fb762",
         "auth.js.LEGAL.txt": "573cc95a6417c69a6ca44804f440f00965283c8cdcc50025305a7a50f53940ac"
       }
     }

@@ -12,7 +12,7 @@ final class MemoryRunStore implements RunStore
 
     public function begin(array $run, ?string $key): array
     {
-        $scope = hash('sha256',strlen($run['flow_name']).':'.$run['flow_name'].$key);
+        $scope = hash('sha256', strlen($run['flow_name']) . ':' . $run['flow_name'] . $key);
         if ($key !== null && isset($this->keys[$scope])) {
             return $this->runs[$this->keys[$scope]];
         }

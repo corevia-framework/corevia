@@ -6,5 +6,5 @@ use Corevia\Core\Corevia;
 /** Explicit application composition port; HTTP does not depend on higher adapters. */
 interface RouteProvider
 {
-    public static function register(Corevia $app,Router $router):void;
+    public static function register(Corevia $app, Router $router): void;
 }

@@ -15,7 +15,9 @@ final class PublishTaskCreated implements Action
     public function handle(State $state, ExecutionContext $context): State|ActionResult
     {
         $task = $state->data['task'];
-        $errors = $context->events->emit(new TaskCreated($task['id'], $task['title'], $context->traceId));
+        $errors = $context->events->emit(
+            new TaskCreated($task['id'], $task['title'], $context->traceId)
+        );
         if ($errors !== []) {
             return ActionResult::failure('EVENT_LISTENER_FAILED', 'A task event listener failed.');
         }

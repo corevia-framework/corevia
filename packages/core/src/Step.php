@@ -20,7 +20,5 @@ final class Step
     public ?string $waitEvent = null;
     public array $parallelActions = [];
 
-    public function __construct(public readonly string $action)
-    {
-    }
+    public function __construct(public readonly string $action) {}
 }

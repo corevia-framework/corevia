@@ -6,9 +6,7 @@ namespace Corevia\Core;
 
 final readonly class FlowResult implements \JsonSerializable
 {
-    public function __construct(public array $run)
-    {
-    }
+    public function __construct(public array $run) {}
 
     public function status(): string
     {

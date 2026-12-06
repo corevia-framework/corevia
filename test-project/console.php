@@ -6,7 +6,14 @@ $command = $argv[1] ?? 'help';
 try {
     if ($command === 'serve') {
         // Local development server; keep this terminal open while using the app.
-        passthru(escapeshellarg(PHP_BINARY) . ' -S 127.0.0.1:8091 -t ' . escapeshellarg(__DIR__ . '/public') . ' ' . escapeshellarg(__DIR__ . '/public/index.php'), $code);
+        passthru(
+            escapeshellarg(PHP_BINARY) .
+                ' -S 127.0.0.1:8091 -t ' .
+                escapeshellarg(__DIR__ . '/public') .
+                ' ' .
+                escapeshellarg(__DIR__ . '/public/index.php'),
+            $code
+        );
         exit($code);
     }
     if ($command === 'help') {
@@ -17,13 +24,17 @@ try {
     $boot = require __DIR__ . '/bootstrap.php';
     $runtime = $boot();
     $result = match ($command) {
-        'create' => $runtime['app']->run('tasks.create', ['title' => $argv[2] ?? '', 'simulate_reminder_failure' => in_array('--fail-reminder', $argv, true)]),
+        'create' => $runtime['app']->run('tasks.create', [
+            'title' => $argv[2] ?? '',
+            'simulate_reminder_failure' => in_array('--fail-reminder', $argv, true)
+        ]),
         'complete' => $runtime['app']->run('tasks.complete', ['id' => $argv[2] ?? '']),
         'list' => $runtime['tasks']->all(),
         'routes' => $runtime['router']->routes(),
-        default => throw new InvalidArgumentException('Unknown command. Run console.php help.'),
+        default => throw new InvalidArgumentException('Unknown command. Run console.php help.')
     };
-    echo json_encode($result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+    echo json_encode($result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) .
+        PHP_EOL;
     $runtime['app']->shutdown();
     exit($result instanceof \Corevia\Core\FlowResult && $result->status() === 'failed' ? 1 : 0);
 } catch (Throwable $exception) {

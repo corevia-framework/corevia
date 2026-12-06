@@ -8,5 +8,8 @@ namespace Corevia\Http;
 final readonly class TrustedHtml implements \Stringable
 {
     public function __construct(private string $html) {}
-    public function __toString(): string { return $this->html; }
+    public function __toString(): string
+    {
+        return $this->html;
+    }
 }

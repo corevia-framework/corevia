@@ -9,10 +9,17 @@ final class ApplicationFiles
 {
     public static function path(string $base, string $relative, bool $exists = false): string
     {
-        if ($relative === '' || str_contains($relative, '\\') || str_contains($relative, ':')
-            || str_starts_with($relative, '/') || preg_match('/[\x00-\x1f]/', $relative)
-            || array_intersect(explode('/', $relative), ['.', '..', '']) !== []) {
-            throw new \InvalidArgumentException('Use an application-relative path without traversal.');
+        if (
+            $relative === '' ||
+            str_contains($relative, '\\') ||
+            str_contains($relative, ':') ||
+            str_starts_with($relative, '/') ||
+            preg_match('/[\x00-\x1f]/', $relative) ||
+            array_intersect(explode('/', $relative), ['.', '..', '']) !== []
+        ) {
+            throw new \InvalidArgumentException(
+                'Use an application-relative path without traversal.'
+            );
         }
         $root = realpath($base);
         if ($root === false || is_link($base)) {
@@ -47,17 +54,48 @@ final class ApplicationFiles
     {
         $path = self::path($base, 'config/scaffolds.json');
         if (!is_file($path)) {
-            return ['format' => 1, 'route_provider'=>null, 'modules' => [], 'routes' => [], 'commands' => [], 'jobs' => [], 'seeders' => [], 'tests' => [], 'models' => []];
+            return [
+                'format' => 1,
+                'route_provider' => null,
+                'modules' => [],
+                'routes' => [],
+                'commands' => [],
+                'jobs' => [],
+                'seeders' => [],
+                'tests' => [],
+                'models' => []
+            ];
         }
         $data = self::json($path);
-        if (($data['format'] ?? null) !== 1 || array_diff(array_keys($data), ['format','route_provider','modules','routes','commands','jobs','seeders','tests','models'])) {
+        if (
+            ($data['format'] ?? null) !== 1 ||
+            array_diff(array_keys($data), [
+                'format',
+                'route_provider',
+                'modules',
+                'routes',
+                'commands',
+                'jobs',
+                'seeders',
+                'tests',
+                'models'
+            ])
+        ) {
             throw new \InvalidArgumentException('Unsupported application scaffolding manifest.');
         }
-        $data['route_provider']??=null;
-        if($data['route_provider']!==null&&(!is_string($data['route_provider'])||strlen($data['route_provider'])>255||!preg_match('/^(?:Corevia|App)\\\\(?:[A-Z][A-Za-z0-9]*\\\\)*[A-Z][A-Za-z0-9]*$/D',$data['route_provider']))){
+        $data['route_provider'] ??= null;
+        if (
+            $data['route_provider'] !== null &&
+            (!is_string($data['route_provider']) ||
+                strlen($data['route_provider']) > 255 ||
+                !preg_match(
+                    '/^(?:Corevia|App)\\\\(?:[A-Z][A-Za-z0-9]*\\\\)*[A-Z][A-Za-z0-9]*$/D',
+                    $data['route_provider']
+                ))
+        ) {
             throw new \InvalidArgumentException('Declare a named route-provider class.');
         }
-        foreach (['modules','routes','commands','jobs','seeders','tests','models'] as $key) {
+        foreach (['modules', 'routes', 'commands', 'jobs', 'seeders', 'tests', 'models'] as $key) {
             if (!is_array($data[$key] ?? [])) {
                 throw new \InvalidArgumentException('Invalid manifest section: ' . $key);
             }
@@ -68,9 +106,39 @@ final class ApplicationFiles
 
     public static function identifier(string $name): string
     {
-        if (!preg_match('/^[A-Z][A-Za-z0-9]{0,79}$/D', $name)
-            || preg_match('/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/iD', $name)
-            || in_array(strtolower($name), ['class','trait','interface','enum','match','readonly','self','parent','static','null','true','false','int','string','float','bool','array','object','mixed','never','void','resource','callable'], true)) {
+        if (
+            !preg_match('/^[A-Z][A-Za-z0-9]{0,79}$/D', $name) ||
+            preg_match('/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/iD', $name) ||
+            in_array(
+                strtolower($name),
+                [
+                    'class',
+                    'trait',
+                    'interface',
+                    'enum',
+                    'match',
+                    'readonly',
+                    'self',
+                    'parent',
+                    'static',
+                    'null',
+                    'true',
+                    'false',
+                    'int',
+                    'string',
+                    'float',
+                    'bool',
+                    'array',
+                    'object',
+                    'mixed',
+                    'never',
+                    'void',
+                    'resource',
+                    'callable'
+                ],
+                true
+            )
+        ) {
             throw new \InvalidArgumentException('Use a non-reserved PascalCase identifier.');
         }
         try {

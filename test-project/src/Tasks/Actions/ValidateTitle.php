@@ -20,10 +20,13 @@ final class ValidateTitle implements Action
         }
         $errors = (new Validator())->validate($state->data, [
             'title' => ['required', 'string', 'min' => 1, 'max' => 120],
-            'simulate_reminder_failure' => ['boolean'],
+            'simulate_reminder_failure' => ['boolean']
         ]);
         if ($errors !== []) {
-            return ActionResult::failure('INVALID_TITLE', 'Enter a task title of 1–120 bytes; the simulation flag must be boolean.');
+            return ActionResult::failure(
+                'INVALID_TITLE',
+                'Enter a task title of 1–120 bytes; the simulation flag must be boolean.'
+            );
         }
         return $state;
     }

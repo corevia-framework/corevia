@@ -46,11 +46,22 @@ class ModelTests(unittest.TestCase):
         headers = {"Content-Type": "application/json"}
         if token:
             headers["Authorization"] = "Bearer " + "t" * 64
-        request = Request("http://127.0.0.1:" + str(self.server.server_port) + path, data=None if data is None else json.dumps(data).encode(), headers=headers)
+        request = Request(
+            "http://127.0.0.1:" + str(self.server.server_port) + path,
+            data=None if data is None else json.dumps(data).encode(),
+            headers=headers,
+        )
         return urlopen(request, timeout=5)
 
     def test_stream_scope_and_cleanup(self):
-        with self.request("/v1/chat/completions", {"model": "local", "messages": [{"role": "user", "content": "private prompt"}], "stream": True}) as response:
+        with self.request(
+            "/v1/chat/completions",
+            {
+                "model": "local",
+                "messages": [{"role": "user", "content": "private prompt"}],
+                "stream": True,
+            },
+        ) as response:
             data = response.read().decode()
             self.assertIn("🌍", data)
             self.assertTrue(data.endswith("data: [DONE]\n\n"))
@@ -78,6 +89,7 @@ class ModelTests(unittest.TestCase):
         class Broken(FixtureModel):
             def startup(self):
                 raise ValueError("fixture startup")
+
         model = Broken()
         with self.assertRaises(ValueError):
             ModelService(model, "t" * 64)

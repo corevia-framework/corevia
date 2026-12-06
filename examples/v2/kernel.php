@@ -21,16 +21,12 @@ require dirname(__DIR__, 2) . '/autoload.php';
 
 final readonly class GreetingPolicy
 {
-    public function __construct(public string $prefix)
-    {
-    }
+    public function __construct(public string $prefix) {}
 }
 
 final class Greet implements Action
 {
-    public function __construct(private readonly GreetingPolicy $policy)
-    {
-    }
+    public function __construct(private readonly GreetingPolicy $policy) {}
 
     public function handle(State $state, ExecutionContext $context): State|ActionResult
     {
@@ -58,7 +54,13 @@ final class GreetingsModule implements Module, ManifestProvider, ModuleLifecycle
 
     public function manifest(): ModuleManifest
     {
-        return new ModuleManifest('greetings', '1.0.0', description: 'A database-free lifecycle example', requires: ['core.flows'], defaults: ['prefix' => 'Hello']);
+        return new ModuleManifest(
+            'greetings',
+            '1.0.0',
+            description: 'A database-free lifecycle example',
+            requires: ['core.flows'],
+            defaults: ['prefix' => 'Hello']
+        );
     }
 
     public function register(ModuleContext $context): void
@@ -71,7 +73,10 @@ final class GreetingsModule implements Module, ManifestProvider, ModuleLifecycle
     public function boot(ModuleContext $context): void
     {
         $this->visited[] = 'boot';
-        $context->container->singleton(GreetingPolicy::class, fn (): GreetingPolicy => new GreetingPolicy($context->config['prefix']));
+        $context->container->singleton(
+            GreetingPolicy::class,
+            fn(): GreetingPolicy => new GreetingPolicy($context->config['prefix'])
+        );
     }
 
     public function ready(ModuleContext $context): void
@@ -92,8 +97,23 @@ $app->modules([$module]);
 try {
     $app->boot();
     $run = $app->run('greet', ['name' => 'Corevia developer']);
-    echo json_encode(['message' => $run->run['state']['message'], 'kernel' => $app->kernel->state()->value, 'module_hooks' => $module->visited, 'capabilities' => $app->capabilities->all()], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL;
+    echo json_encode(
+        [
+            'message' => $run->run['state']['message'],
+            'kernel' => $app->kernel->state()->value,
+            'module_hooks' => $module->visited,
+            'capabilities' => $app->capabilities->all()
+        ],
+        JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR
+    ) . PHP_EOL;
 } finally {
     $errors = $app->shutdown();
-    echo json_encode(['kernel' => $app->kernel->state()->value, 'module_hooks' => $module->visited, 'cleanup_errors' => $errors], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL;
+    echo json_encode(
+        [
+            'kernel' => $app->kernel->state()->value,
+            'module_hooks' => $module->visited,
+            'cleanup_errors' => $errors
+        ],
+        JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR
+    ) . PHP_EOL;
 }

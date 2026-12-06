@@ -12,9 +12,7 @@ use Learning\Tasks\TaskRepository;
 
 final class CompleteTask implements Action
 {
-    public function __construct(private readonly TaskRepository $tasks)
-    {
-    }
+    public function __construct(private readonly TaskRepository $tasks) {}
 
     public function handle(State $state, ExecutionContext $context): State|ActionResult
     {

@@ -1,8 +1,11 @@
 # Corevia v4.0.3 implementation report
 
-Status: local implementation candidate; publication is NOT READY until final local
-acceptance and GitHub CI on the approved release commit are both recorded. No push,
-tag, Packagist publication or deployment is part of this task.
+This report records the initial stabilization implementation and its historical local
+evidence. Native admin CRUD and source formatting were added afterward; see
+[admin CRUD](ADMIN_CRUD_REPORT.md), [formatting](FORMATTING.md) and the final
+[release notes](RELEASE_NOTES.md). Final publication is gated on source-bound local
+acceptance and successful GitHub CI for the actual release commit. Earlier candidate
+measurements below do not substitute for that final verification.
 
 ## 1. Audit and scope
 

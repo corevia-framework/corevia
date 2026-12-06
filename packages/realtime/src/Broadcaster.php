@@ -6,5 +6,10 @@ namespace Corevia\Realtime;
 
 interface Broadcaster
 {
-    public function broadcast(string $channel, string $event, array $payload, ?string $traceId = null): void;
+    public function broadcast(
+        string $channel,
+        string $event,
+        array $payload,
+        ?string $traceId = null
+    ): void;
 }

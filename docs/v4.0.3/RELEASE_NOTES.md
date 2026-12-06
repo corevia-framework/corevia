@@ -1,12 +1,16 @@
 # Corevia v4.0.3 — Stabilization, Bug Fixes and Reliability
 
-Proposed stable release notes. Not published; no tag or remote push is authorized.
+Stable patch release for PHP 8.2+, retaining existing V4 APIs, modules and integrations.
 
 Corevia 4.0.3 improves authentication setup and operator recovery while preserving the
 V4 architecture, complete MVC/CRUD generators, admin panel, modular packages, CVP protocols,
 language SDKs and optional integrations.
 
 ## Fixes and improvements
+
+- Reformat first-party PHP, mixed PHP/HTML views, JavaScript/React, CSS, JSON, Python and Dart with consistent spacing and indentation. Expand MVC generator source templates and generated views; add EditorConfig, pinned optional contributor formatters, check commands and regression tests. Preserve literal template content, PHP 8.2 syntax, bundled assets, generated contract fixtures and existing application-owned source during upgrades.
+
+- Integrate make:crud --admin with the installed admin shell, scoped action permissions, authorized grouped menus and shared CRUD views; preserve existing resource PHP/business logic and standalone routes with tested declarative integration and regeneration.
 
 - Fix development admin 419 errors caused by an unset APP_URL and a different serve
   host/port. Validate configured public origins, improve doctor guidance and correct
@@ -35,10 +39,10 @@ templates are preserved; merge the small local admin script include if adopting 
 progressive interactions. No new third-party runtime dependency or database migration
 is required. No major SDK, architecture or frontend stack changes are included.
 
-Local acceptance evidence and exact results belong to the [implementation report](REPORT.md)
-and ignored machine-readable evidence. GitHub CI on the eventual release commit must pass
-after an approved push before tagging/publication. Historical CI success is not new
-candidate CI success.
+The [implementation report](REPORT.md), [native admin CRUD report](ADMIN_CRUD_REPORT.md),
+[formatting guide](FORMATTING.md) and private source-bound local evidence document
+validation. Stable tagging/publication requires successful GitHub CI on the final release
+commit. Historical CI success is not evidence for changed source.
 
 Live MySQL/PostgreSQL/MongoDB, external OAuth/SMTP, cloud/shared hosting, Docker and
 physical devices require their actual authorized environments. Existing optional validation

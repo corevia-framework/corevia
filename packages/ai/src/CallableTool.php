@@ -5,6 +5,12 @@ namespace Corevia\Ai;
 final readonly class CallableTool implements ToolHandler
 {
     private \Closure $handler;
-    public function __construct(callable $handler) { $this->handler=\Closure::fromCallable($handler); }
-    public function execute(mixed $input,ToolExecution $execution):mixed { return ($this->handler)($input,$execution); }
+    public function __construct(callable $handler)
+    {
+        $this->handler = \Closure::fromCallable($handler);
+    }
+    public function execute(mixed $input, ToolExecution $execution): mixed
+    {
+        return ($this->handler)($input, $execution);
+    }
 }

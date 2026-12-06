@@ -1,6 +1,10 @@
 # Changelog
 
-## 4.0.3 - Unreleased
+## 4.0.3 - 7 December 2026
+
+- Reformat first-party PHP, mixed PHP/HTML views, JavaScript/React, CSS, JSON, Python and Dart for readable indentation, spacing and multiline declarations. Expand embedded MVC generator templates so new applications inherit readable source. Add EditorConfig, pinned development-only formatters, repeatable check commands and regression coverage for template escaping, literal content and PHP 8.2 dynamic-class syntax; preserve bundled assets, generated contract bytes and application-owned files during upgrades.
+
+- Add native make:crud --admin integration with the installed workspace layout/theme/branding, clean web/API routes, resource-specific permissions, authorized grouped menus and shared functional CRUD components. Add declarative integration/regeneration for existing resources without replacing PHP, migrations, custom middleware or standalone routes; verify ownership, collisions and runtime guards, and cover both admin stacks with real CLI/HTTP/browser tests.
 
 - Fix CV-402-001 for local admin authentication: derive and export the child APP_URL from validated serve bind arguments when unset, retain explicit public origins, validate origin syntax and production HTTPS, add read-only doctor diagnostics, and return the correct admin sign-in link after CSRF failures.
 - Add opt-in trusted proxy IP/CIDR request context, bounded right-to-left forwarded client parsing and fail-closed debug privacy. Host and forwarded host never select authentication authority; CSRF and host-only Secure/HttpOnly/SameSite cookies remain enforced.

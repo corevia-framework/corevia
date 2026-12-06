@@ -6,7 +6,9 @@ namespace App\Orders\Events;
 
 final readonly class OrderCreated
 {
-    public function __construct(public string $orderId, public float $total, public string $traceId)
-    {
-    }
+    public function __construct(
+        public string $orderId,
+        public float $total,
+        public string $traceId
+    ) {}
 }

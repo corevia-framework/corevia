@@ -1,0 +1,11 @@
+# Generated/bundled artifacts and byte-sensitive contract fixtures are intentional.
+storage/
+vendor/
+node_modules/
+**/node_modules/
+starters/auth/assets/
+contracts/generated/
+packages/protocol/templates/
+**/package-lock.json
+**/composer.lock
+docs/

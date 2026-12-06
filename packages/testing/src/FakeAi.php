@@ -4,11 +4,20 @@ namespace Corevia\Testing;
 use Corevia\Ai\AiProvider;
 final class FakeAi implements AiProvider
 {
-    private array $calls=[];
-    public function __construct(private readonly array $deltas=['fixture output']){Guard::development();}
-    public function stream(array $messages,int $maxTokens):iterable
+    private array $calls = [];
+    public function __construct(private readonly array $deltas = ['fixture output'])
     {
-        $this->calls[]=['messages'=>$messages,'max_tokens'=>$maxTokens];foreach($this->deltas as $delta){yield $delta;}
+        Guard::development();
     }
-    public function calls():array{return $this->calls;}
+    public function stream(array $messages, int $maxTokens): iterable
+    {
+        $this->calls[] = ['messages' => $messages, 'max_tokens' => $maxTokens];
+        foreach ($this->deltas as $delta) {
+            yield $delta;
+        }
+    }
+    public function calls(): array
+    {
+        return $this->calls;
+    }
 }

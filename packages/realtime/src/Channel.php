@@ -6,9 +6,7 @@ namespace Corevia\Realtime;
 
 final readonly class Channel
 {
-    public function __construct(private string $name, private Broadcaster $broadcaster)
-    {
-    }
+    public function __construct(private string $name, private Broadcaster $broadcaster) {}
 
     public function broadcast(string $event, array $payload, ?string $traceId = null): void
     {

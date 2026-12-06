@@ -6,9 +6,7 @@ namespace Corevia\Core;
 
 class State implements \JsonSerializable
 {
-    public function __construct(public array $data = [])
-    {
-    }
+    public function __construct(public array $data = []) {}
 
     public function jsonSerialize(): array
     {

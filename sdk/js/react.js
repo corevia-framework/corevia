@@ -12,10 +12,17 @@ export function useCoreviaAction(target, payload) {
     let active = true;
     setState({ data: null, loading: true, error: null });
     client.call(target, payload, { signal: controller.signal }).then(
-      result => { if (active) setState({ data: result.data, loading: false, error: null }); },
-      error => { if (active) setState({ data: null, loading: false, error }); },
+      (result) => {
+        if (active) setState({ data: result.data, loading: false, error: null });
+      },
+      (error) => {
+        if (active) setState({ data: null, loading: false, error });
+      },
     );
-    return () => { active = false; controller.abort(); };
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [client, target, payload]);
   return state;
 }

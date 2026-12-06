@@ -13,13 +13,20 @@ final readonly class ModuleManifest implements \JsonSerializable
         public array $dependencies = [],
         public string $description = '',
         public array $requires = [],
-        public array $defaults = [],
+        public array $defaults = []
     ) {
-        if ($id === '' || strlen($id) > 128 || !preg_match('/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D', $version)) {
+        if (
+            $id === '' ||
+            strlen($id) > 128 ||
+            !preg_match('/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D', $version)
+        ) {
             throw new \InvalidArgumentException('Invalid module ID or version.');
         }
         foreach ([$dependencies, $requires] as $names) {
-            if (!array_is_list($names) || count(array_unique($names, SORT_REGULAR)) !== count($names)) {
+            if (
+                !array_is_list($names) ||
+                count(array_unique($names, SORT_REGULAR)) !== count($names)
+            ) {
                 throw new \InvalidArgumentException('Manifest references must be unique lists.');
             }
             foreach ($names as $name) {

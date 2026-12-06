@@ -11,9 +11,12 @@ final class ModuleContext
     public array $handlers = [];
     private bool $frozen = false;
 
-    public function __construct(public readonly string $module, public readonly array $config = [], public readonly ?Container $container = null, public readonly ?ModuleManifest $manifest = null)
-    {
-    }
+    public function __construct(
+        public readonly string $module,
+        public readonly array $config = [],
+        public readonly ?Container $container = null,
+        public readonly ?ModuleManifest $manifest = null
+    ) {}
 
     /** @param array<string, class-string<Action>> $actions */
     public function actions(array $actions): void
@@ -56,7 +59,9 @@ final class ModuleContext
     private function assertRegistering(): void
     {
         if ($this->frozen) {
-            throw new \LogicException('Register actions, flows and listeners in register(), before module boot.');
+            throw new \LogicException(
+                'Register actions, flows and listeners in register(), before module boot.'
+            );
         }
     }
 }

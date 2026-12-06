@@ -23,8 +23,11 @@
       const open = body.classList.toggle('admin-nav-open');
       menu.setAttribute('aria-expanded', String(open));
     });
-    nav.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { closeMenu(); menu.focus(); }
+    nav.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        closeMenu();
+        menu.focus();
+      }
     });
   }
 
@@ -72,17 +75,20 @@
     body.append(dialog);
     return dialog;
   }
-  document.addEventListener('submit', event => {
+  document.addEventListener('submit', (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || !form.dataset.confirm) return;
-    if (approved.has(form)) { approved.delete(form); return; }
+    if (approved.has(form)) {
+      approved.delete(form);
+      return;
+    }
     if (typeof HTMLDialogElement === 'undefined' || !HTMLDialogElement.prototype.showModal) {
       if (!window.confirm(form.dataset.confirm)) event.preventDefault();
       return;
     }
     event.preventDefault();
     const modal = confirmation();
-    pending = {form, submitter: event.submitter};
+    pending = { form, submitter: event.submitter };
     modal.querySelector('p').textContent = form.dataset.confirm;
     if (!modal.open) modal.showModal();
   });

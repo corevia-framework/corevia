@@ -38,6 +38,14 @@ No schema migration is needed for these fixes. Keep existing identity keys, data
 connections, role assignments, storage and module manifests. Never re-run admin installation
 to reset a password. Use the new admin:user:reset-password command with private input.
 
+The framework formatting pass does not rewrite existing application-owned source.
+New generated views and PHP scaffolds use readable multiline templates. Contributor
+formatters are optional; apply them explicitly to your own tracked files and review
+receipt hashes, migration checksums and signed artifacts under their existing policies.
+For native admin CRUD, see [integration and resource permissions](admin-crud.md):
+ordinary roles receive no automatic new grants, and standalone routes remain present
+unless the application owner explicitly removes them.
+
 Application-owned views are deliberately retained. If your resources/views/admin/page.php
 predates 4.0.3, compare it with packages/auth/resources/views/admin/page.php (or the runtime
 copy) and manually merge the deferred script include:

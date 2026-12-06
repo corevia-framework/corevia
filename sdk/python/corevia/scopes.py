@@ -1,10 +1,12 @@
 """Per-execution resource ownership, isolated across threads and async contexts."""
+
 import contextvars
 import logging
 import uuid
 from contextlib import contextmanager
 
-_current = contextvars.ContextVar('corevia_scope', default=None)
+_current = contextvars.ContextVar("corevia_scope", default=None)
+
 
 class ExecutionScope:
     def __init__(self, kind, metadata=None):
@@ -21,15 +23,15 @@ class ExecutionScope:
 
     def on_close(self, callback):
         if not self._active:
-            raise RuntimeError('Execution scope is closed.')
+            raise RuntimeError("Execution scope is closed.")
         self._cleanup.append(callback)
 
     def service(self, name, factory=None, cleanup=None):
         if not self._active:
-            raise RuntimeError('Execution scope is closed.')
+            raise RuntimeError("Execution scope is closed.")
         if name not in self._instances:
             if factory is None:
-                raise KeyError('Scoped service is not registered: ' + name)
+                raise KeyError("Scoped service is not registered: " + name)
             value = factory()
             self._instances[name] = value
             if cleanup is not None:
@@ -52,6 +54,7 @@ class ExecutionScope:
             self._instances.clear()
         return failures
 
+
 @contextmanager
 def execution_scope(kind, metadata=None):
     scope = ExecutionScope(kind, metadata)
@@ -69,8 +72,10 @@ def execution_scope(kind, metadata=None):
             _current.reset(token)
         if failures:
             try:
-                logging.getLogger('corevia').error('Scope cleanup failed scope_id=%s classes=%s', scope.id, ','.join(failures))
+                logging.getLogger("corevia").error(
+                    "Scope cleanup failed scope_id=%s classes=%s", scope.id, ",".join(failures)
+                )
             except Exception:
                 pass
             if not failed:
-                raise RuntimeError('SCOPE_CLEANUP_FAILED')
+                raise RuntimeError("SCOPE_CLEANUP_FAILED")

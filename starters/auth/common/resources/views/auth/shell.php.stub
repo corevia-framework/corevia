@@ -1,4 +1,8 @@
-<?php $ui??=new \Corevia\Auth\AuthPresentation();$stack='react';$title=$ui->text(($page??'')==='account'?'Account settings':'Your workspace'); ?>
-<?= $__render('auth.header',compact('ui','title','stack')+['reactShell'=>true]) ?>
-<div id="root" data-auth-react><p role="status"><?= $e($ui->text('Loading your workspace…')) ?></p></div><noscript><?= $e($ui->text('Enable JavaScript to use this React starter.')) ?></noscript>
-<?= $__render('auth.footer',compact('ui')) ?>
+<?php $ui ??= new \Corevia\Auth\AuthPresentation();
+$stack = 'react';
+$title = $ui->text(($page ?? '') === 'account' ? 'Account settings' : 'Your workspace');
+?>
+<?= $__render('auth.header', compact('ui', 'title', 'stack') + ['reactShell' => true]) ?>
+<div id="root" data-auth-react><p role="status"><?= $e($ui->text('Loading your workspace…')) ?></p></div>
+<noscript><?= $e($ui->text('Enable JavaScript to use this React starter.')) ?></noscript>
+<?= $__render('auth.footer', compact('ui')) ?>

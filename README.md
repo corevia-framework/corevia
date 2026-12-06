@@ -10,14 +10,88 @@ V4 adds application composition, staged upgrades, migrations and testing helpers
 
 The PHP core has no third-party runtime dependencies. CVP/1 and CVP/2 remain supported. V3 API compatibility and saved-state upgrade fixtures are retained; older tags remain available.
 
-## v4.0.3 stabilization candidate
+## What's new in v4.0.3
 
-This local candidate fixes development admin login origin mismatches (CV-402-001),
-adds private administrator management/recovery CLI commands, refines the existing
-admin UI, and fixes confirmed route, generator and worker reliability defects.
-See the [implementation report](docs/v4.0.3/REPORT.md), [configuration and CLI guide](docs/v4.0.3/README.md),
-[upgrade instructions](docs/v4.0.3/UPGRADE.md) and [proposed release notes](docs/v4.0.3/RELEASE_NOTES.md).
-Publication and CI on the eventual release commit require separate approval.
+This patch combines native admin CRUD integration, readable developer source and
+authentication, routing, generator and worker reliability fixes. Existing V4 modules,
+public APIs, CVP/1 and CVP/2, CLI commands and language SDKs remain supported. The PHP
+runtime gains no third-party dependency; formatting tools are optional development tools.
+
+| Area | Included in 4.0.3 |
+| --- | --- |
+| Admin CRUD | `make:crud --admin` reuses the installed Bootstrap/Tailwind workspace, theme, branding, CSS and CRUD components for any generated resource. |
+| Clean routes | `/admin/<resource>` and `/admin/api/<resource>`; module names do not create duplicated URL prefixes. |
+| Resource security | Active admin membership, session authentication, CSRF and independent view/create/update/delete permissions; existing policies and tenant/owner constraints still apply. |
+| Sidebar | Authorized, enabled resources only, with configurable labels, safe icons, grouping and ordering. |
+| Working screens | Listing/detail, search, pagination, typed validation, create/edit forms, errors and permission-aware action buttons. |
+| Existing resources | Declarative integration and safe regeneration retain existing PHP, migrations, controllers, custom middleware and business logic; standalone routes remain supported. |
+| Generator safety | Installed-panel/profile checks, actionable errors, dry runs, URL/ownership collision checks, generation locking and rollback. |
+| Readable source | Indented PHP/views, JavaScript/React, CSS, JSON, Python and Dart; multiline MVC templates, EditorConfig, pinned optional formatters and repeatable checks. |
+| Local login | Validated `serve` origins when `APP_URL` is absent, clearer `doctor` diagnostics and correct admin recovery links; CSRF is preserved. |
+| Account operations | Private administrator create/list/status/reset-password/unlock commands; recovery revokes sessions while retaining MFA and role policy. |
+| UI refinements | Responsive admin navigation, keyboard handling, destructive confirmations, empty states, validation and pagination. |
+| Runtime reliability | Route listings/lazy named routes/group isolation, generator snapshot races, in-memory workflow key collisions, cancellation reporting and fenced SQL failure diagnostics. |
+| Diagnostic privacy | Sanitized lifecycle/event/exception logs, sample public health responses and opt-in bounded trusted-proxy context; production debug details remain private. |
+| Compatibility | Composer project distribution, existing SDK versions, V3/V4 source/state upgrades and application-owned template preservation. |
+
+Read the [release notes](docs/v4.0.3/RELEASE_NOTES.md),
+[operator/configuration guide](docs/v4.0.3/README.md),
+[native admin CRUD guide](docs/v4.0.3/admin-crud.md),
+[formatting guide](docs/v4.0.3/FORMATTING.md) and
+[upgrade instructions](docs/v4.0.3/UPGRADE.md). The
+[implementation report](docs/v4.0.3/REPORT.md) records the stabilization work; the
+[admin CRUD report](docs/v4.0.3/ADMIN_CRUD_REPORT.md) explains its security boundaries.
+
+## Native admin CRUD integration
+
+~~~sh
+php corevia admin:install
+php corevia make:crud Invoice --module=Billing --admin --fields="reference:string:unique,amount:decimal(10,2),active:boolean" --menu-label=Invoices --menu-icon=file --menu-order=10 --menu-group=Finance
+php corevia migrate --module=Billing
+php corevia test:app
+php corevia serve
+~~~
+
+This mounts /admin/invoices and /admin/api/invoices in the installed workspace, registers
+resource-specific permissions and an authorized menu entry, and inherits the existing
+theme/layout/branding. Repeat with --admin to integrate an existing generated resource
+without overwriting its PHP or migrations. See the [native admin CRUD guide](docs/v4.0.3/admin-crud.md)
+for permissions, menu options, dry-run, safe regeneration and custom layouts.
+
+The reserved `superadmin` role sees new resources automatically. Other roles need
+explicit `admin.resources.billing.invoices.view`, `.create`, `.update` and `.delete`
+grants as appropriate in **Roles**. A view grant controls sidebar visibility; write
+permissions independently control each operation. Disabled modules are hidden.
+
+To integrate an existing generated resource while preserving its PHP and migrations:
+
+```sh
+php corevia make:crud Invoice --module=Billing --admin --dry-run
+php corevia make:crud Invoice --module=Billing --admin --menu-group=Finance
+```
+
+Menu icons: `table`, `users`, `briefcase`, `box`, `folder`, `chart`, `file`. Menu order
+accepts -1000 through 1000. Choose `--admin-path` during initial integration to resolve
+URL collisions. Existing schemas/URLs are not silently changed during regeneration.
+Ordinary `make:crud` without `--admin` retains standalone behavior. React auth and API
+consumers remain supported; the native PHP admin installer targets Bootstrap/Tailwind.
+
+## Readable code for developers
+
+Framework source and new scaffolds use readable spacing and multiline code, especially
+PHP/HTML views. From a Git checkout, optionally install the contributor tools:
+
+```sh
+npm --prefix tools ci --ignore-scripts
+npm --prefix tools run format
+npm --prefix tools run format:check
+```
+
+PHP/Python use four spaces; JavaScript, CSS, JSON and Dart use two. No formatting tool
+is required to run the framework or generate an application. Existing application-owned
+files are preserved during upgrades and admin integration. See the
+[formatting guide](docs/v4.0.3/FORMATTING.md) for Python/Dart commands, template handling,
+excluded generated/bundled artifacts and tests.
 
 ## Features introduced in v4.0.2
 
@@ -60,12 +134,15 @@ php corevia route:list
 php corevia serve
 ```
 
-The v4.0.3 candidate is local until maintainer approval. The command above resolves the latest published stable tag, not this unpublished candidate. Composer infers versions from Git tags. No custom repository is needed for public releases.
+Composer infers versions from Git tags. The command above selects the latest compatible
+stable version available in Packagist; registry updates can lag behind a new GitHub tag.
+No custom repository is needed for public releases. To request this exact patch after
+its registry metadata is available, use `composer create-project corevia-framework/corevia myapp "4.0.3"`.
 
-For the currently published stable source, download the [V4.0.2 source ZIP](https://github.com/corevia-framework/corevia/archive/refs/tags/v4.0.2.zip), extract it, and open a terminal in the extracted project directory. Or clone the release:
+For tagged source, download the [V4.0.3 source ZIP](https://github.com/corevia-framework/corevia/archive/refs/tags/v4.0.3.zip), extract it, and open a terminal in the extracted project directory. Or clone the release:
 
 ```sh
-git clone --branch v4.0.2 https://github.com/corevia-framework/corevia.git myapp
+git clone --branch v4.0.3 https://github.com/corevia-framework/corevia.git myapp
 cd myapp
 composer install
 php corevia serve

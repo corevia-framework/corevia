@@ -5,5 +5,11 @@ namespace Corevia\Auth;
 interface PasskeyStore extends IdentityStore
 {
     /** null record removes; null expectedHash registers; otherwise compare/update verified assertion state. */
-    public function changePasskey(string $id,int $version,string $digest,?array $record,?string $expectedHash=null):array;
+    public function changePasskey(
+        string $id,
+        int $version,
+        string $digest,
+        ?array $record,
+        ?string $expectedHash = null
+    ): array;
 }

@@ -1,13 +1,13 @@
 # Corevia 4.0.3 operator guide
 
-4.0.3 is a stabilization candidate. The runtime remains modular, PHP 8.2+, dependency-free
+4.0.3 adds native admin CRUD integration, readable source and stabilization fixes. The runtime remains modular, PHP 8.2+, dependency-free
 at the root, and compatible with CVP/1, CVP/2 and the existing language SDKs.
 [Audit](AUDIT.md), [implementation report](REPORT.md), [upgrade](UPGRADE.md),
-[proposed release notes](RELEASE_NOTES.md).
+[release notes](RELEASE_NOTES.md), [admin CRUD](admin-crud.md), [formatting](FORMATTING.md).
 
 ## Installation and development origin
 
-After an approved stable tag and registry refresh:
+Install from the stable tag after the registry refresh:
 
 ~~~sh
 composer create-project corevia-framework/corevia myapp "^4.0"
@@ -16,8 +16,8 @@ php corevia doctor
 php corevia serve --host=127.0.0.1 --port=8081
 ~~~
 
-Until publication this resolves an already published stable version. For this candidate,
-use the release/v4.0.3 checkout or the isolated archive tests; no registry publication is implied.
+Composer selects the latest compatible stable registry version. Registry metadata may
+lag behind GitHub; use the exact v4.0.3 source tag when testing this patch independently.
 The database-free welcome app needs neither Node nor a SQL extension. Admin installation
 requires a supported SQL metadata connection, using private SQLite by default.
 
@@ -176,3 +176,8 @@ been acknowledged in the queue. Only the current lease owner may persist failure
 Existing retries, cooperation, stale-owner fencing and crash recovery remain intact.
 Handlers must still make external effects idempotent. Expired leases do not roll back
 external services, and this patch makes no exactly-once guarantee.
+
+## Native admin CRUD
+
+See [native admin CRUD integration](admin-crud.md) for make:crud --admin, four scoped
+permissions, existing resource integration, menu options and inherited layouts/components.

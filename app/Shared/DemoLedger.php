@@ -10,7 +10,9 @@ final class DemoLedger
     public function __construct(private readonly \PDO $pdo)
     {
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-        $pdo->exec('CREATE TABLE IF NOT EXISTS demo_effects (operation_key TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL)');
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS demo_effects (operation_key TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL)'
+        );
     }
 
     public function commit(string $key, string $kind, array $payload): array

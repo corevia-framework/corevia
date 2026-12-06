@@ -35,7 +35,11 @@ final class JsonTaskRepository implements TaskRepository
             }
             $result = $operation($tasks);
             if ($write) {
-                $json = json_encode($tasks, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+                $json =
+                    json_encode(
+                        $tasks,
+                        JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES
+                    ) . PHP_EOL;
                 rewind($file);
                 $offset = 0;
                 while ($offset < strlen($json)) {
@@ -58,13 +62,18 @@ final class JsonTaskRepository implements TaskRepository
 
     public function all(): array
     {
-        return $this->access(static fn (array $tasks): array => $tasks, false);
+        return $this->access(static fn(array $tasks): array => $tasks, false);
     }
 
     public function create(string $title): array
     {
         return $this->access(static function (array &$tasks) use ($title): array {
-            $task = ['id' => 'task_' . bin2hex(random_bytes(8)), 'title' => $title, 'completed' => false, 'created_at' => gmdate('c')];
+            $task = [
+                'id' => 'task_' . bin2hex(random_bytes(8)),
+                'title' => $title,
+                'completed' => false,
+                'created_at' => gmdate('c')
+            ];
             $tasks[] = $task;
             return $task;
         }, true);

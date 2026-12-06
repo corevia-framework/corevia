@@ -61,6 +61,12 @@ jobs:
       - run: node tests/v3/profiles.mjs
       - run: npm ci --ignore-scripts
         working-directory: tools
+      - run: node tools/format.mjs --check
+      - run: node --test tests/v403/formatting.mjs
+      - run: python -m pip install -r tools/requirements-format.txt
+        if: matrix.php == '8.3'
+      - run: python tools/format-python.py --check
+        if: matrix.php == '8.3'
       - run: python tools/architecture.py
       - run: python tests/v3/architecture.py
       - run: php corevia contract:compile contracts/example.json --output=contracts/generated --check
@@ -94,6 +100,7 @@ jobs:
       - run: python tests/v402/queue.py
       - run: python tests/v402/admin.py
       - run: python tests/v402/upgrades.py
+      - run: python tests/v403/admin-crud.py
       - run: python tests/v403/regressions.py
       - run: php -n tests/v4/features.php
       - run: python tools/v4-inventory.py
@@ -149,6 +156,9 @@ jobs:
           COREVIA_PLAYWRIGHT: ${{ github.workspace }}/tools/node_modules/playwright-core
           COREVIA_ADMIN_STACK: tailwind
           COREVIA_ADMIN_LEGACY: '1'
+      - run: python tests/v403/admin-crud.py
+        env:
+          COREVIA_PLAYWRIGHT: ${{ github.workspace }}/tools/node_modules/playwright-core
       - run: python tests/v403/regressions.py
         env:
           COREVIA_PLAYWRIGHT: ${{ github.workspace }}/tools/node_modules/playwright-core
@@ -200,6 +210,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - run: dart format --output=none --set-exit-if-changed sdk/dart examples/mobile tests/v3/contracts.dart
       - run: dart analyze
         working-directory: sdk/dart
       - run: dart analyze contracts/generated/dart

@@ -13,11 +13,16 @@ spl_autoload_register(static function (string $class): void {
         'Corevia\\Realtime\\' => 'packages/realtime/src/',
         'Corevia\\Cli\\' => 'packages/cli/src/',
         'Corevia\\Testing\\' => 'packages/testing/src/',
-        'App\\' => 'app/',
+        'App\\' => 'app/'
     ];
     foreach ($prefixes as $prefix => $directory) {
         if (str_starts_with($class, $prefix)) {
-            $file = __DIR__ . '/' . $directory . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+            $file =
+                __DIR__ .
+                '/' .
+                $directory .
+                str_replace('\\', '/', substr($class, strlen($prefix))) .
+                '.php';
             if (is_file($file)) {
                 require $file;
             }

@@ -70,7 +70,9 @@ final class Kernel
             }
         } catch (\Throwable $exception) {
             $this->transition(LifecycleState::Failed);
-            $this->logger->log('error', 'Kernel boot failed', ['exception' => ExceptionIdentity::name($exception)]);
+            $this->logger->log('error', 'Kernel boot failed', [
+                'exception' => ExceptionIdentity::name($exception)
+            ]);
             throw $exception;
         }
     }
@@ -81,7 +83,17 @@ final class Kernel
         if ($this->state === LifecycleState::Shutdown) {
             return [];
         }
-        if (in_array($this->state, [LifecycleState::Registering, LifecycleState::Booting, LifecycleState::ShuttingDown], true)) {
+        if (
+            in_array(
+                $this->state,
+                [
+                    LifecycleState::Registering,
+                    LifecycleState::Booting,
+                    LifecycleState::ShuttingDown
+                ],
+                true
+            )
+        ) {
             throw new \LogicException('Cannot shut down during a lifecycle transition.');
         }
         $this->transition(LifecycleState::ShuttingDown);
@@ -91,15 +103,22 @@ final class Kernel
                 try {
                     $hook();
                 } catch (\Throwable $exception) {
-                    $errors[] = new Error('SHUTDOWN_HOOK_FAILED', 'Application shutdown hook failed.');
-                    $this->logger->log('error', 'Shutdown hook failed', ['exception' => ExceptionIdentity::name($exception)]);
+                    $errors[] = new Error(
+                        'SHUTDOWN_HOOK_FAILED',
+                        'Application shutdown hook failed.'
+                    );
+                    $this->logger->log('error', 'Shutdown hook failed', [
+                        'exception' => ExceptionIdentity::name($exception)
+                    ]);
                 }
             }
             try {
                 $errors = [...$errors, ...$cleanup()];
             } catch (\Throwable $exception) {
                 $errors[] = new Error('SHUTDOWN_FAILED', 'Application cleanup failed.');
-                $this->logger->log('error', 'Application cleanup failed', ['exception' => ExceptionIdentity::name($exception)]);
+                $this->logger->log('error', 'Application cleanup failed', [
+                    'exception' => ExceptionIdentity::name($exception)
+                ]);
             }
         } finally {
             $this->transition(LifecycleState::Shutdown);
@@ -110,6 +129,10 @@ final class Kernel
     private function transition(LifecycleState $state): void
     {
         $this->state = $state;
-        $this->timeline[] = ['state' => $state->value, 'at' => gmdate('c'), 'monotonic_ns' => hrtime(true)];
+        $this->timeline[] = [
+            'state' => $state->value,
+            'at' => gmdate('c'),
+            'monotonic_ns' => hrtime(true)
+        ];
     }
 }

@@ -8,6 +8,8 @@
     "support_matrix": true
   },
   "required_checks": [
+    "source-format",
+    "formatter-regressions",
     "composer-validate",
     "root-composer-project",
     "php-lint",
@@ -49,7 +51,8 @@
     "v402-upgrades",
     "passkey-minimum",
     "v402-errors",
-    "v403-regressions"
+    "v403-regressions",
+    "v403-admin-crud"
   ],
   "deferred_checks": {
     "shared_hosting": {
@@ -114,7 +117,7 @@
     },
     "packagist": {
       "status": "deferred",
-      "reason": "The existing corevia-framework/corevia project is registered. This local v4.0.3 candidate is not published; public resolution of v4.0.3 must be verified after an approved tag and Packagist refresh. SDK registry publication remains separate.",
+      "reason": "The existing corevia-framework/corevia project is registered. Public resolution of v4.0.3 must be verified after the GitHub tag and registry refresh. GitHub publication does not certify registry propagation; manual Packagist and SDK registry publication remain separate.",
       "guide": "docs/v4/optional-validation.md"
     },
     "collector_backend": {

@@ -20,10 +20,25 @@ try {
     $runtime = $boot();
     $runtime['router']->dispatch(Request::fromGlobals())->send();
 } catch (LengthException) {
-    (new Response(['ok' => false, 'error' => ['code' => 'PAYLOAD_TOO_LARGE', 'message' => 'Request too large.']], 413))->send();
+    (new Response(
+        [
+            'ok' => false,
+            'error' => ['code' => 'PAYLOAD_TOO_LARGE', 'message' => 'Request too large.']
+        ],
+        413
+    ))->send();
 } catch (Throwable $exception) {
     error_log('Learning app failed: ' . $exception::class);
-    (new Response(['ok' => false, 'error' => ['code' => 'APP_UNAVAILABLE', 'message' => 'Check the application storage and logs.']], 500))->send();
+    (new Response(
+        [
+            'ok' => false,
+            'error' => [
+                'code' => 'APP_UNAVAILABLE',
+                'message' => 'Check the application storage and logs.'
+            ]
+        ],
+        500
+    ))->send();
 } finally {
     if (isset($runtime)) {
         $runtime['app']->shutdown();

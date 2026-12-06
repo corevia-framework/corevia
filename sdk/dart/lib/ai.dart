@@ -6,20 +6,26 @@ Stream<String> coreviaAiText(Stream<List<int>> bytes) async* {
   var event = 'message';
   final data = <String>[];
   var size = 0;
-  await for (final line in bytes.transform(utf8.decoder).transform(const LineSplitter())) {
+  await for (final line
+      in bytes.transform(utf8.decoder).transform(const LineSplitter())) {
     size += line.length;
-    if (size > 65536) throw CoreviaError('AI_STREAM_INVALID', 'AI event exceeds its limit.');
+    if (size > 65536)
+      throw CoreviaError('AI_STREAM_INVALID', 'AI event exceeds its limit.');
     if (line.isEmpty) {
       if (data.isNotEmpty) {
         final payload = jsonDecode(data.join('\n'));
-        if (event == 'error') throw CoreviaError('AI_STREAM_FAILED', 'AI generation failed.');
+        if (event == 'error')
+          throw CoreviaError('AI_STREAM_FAILED', 'AI generation failed.');
         if (event == 'done') return;
         if (event == 'delta') {
-          if (payload is! Map<String, dynamic> || payload['text'] is! String) throw CoreviaError('AI_STREAM_INVALID', 'Invalid AI delta.');
+          if (payload is! Map<String, dynamic> || payload['text'] is! String)
+            throw CoreviaError('AI_STREAM_INVALID', 'Invalid AI delta.');
           yield payload['text'] as String;
         }
       }
-      data.clear(); event = 'message'; size = 0;
+      data.clear();
+      event = 'message';
+      size = 0;
     } else if (line.startsWith('event:')) {
       event = line.substring(6).trim();
     } else if (line.startsWith('data:')) {
@@ -28,5 +34,6 @@ Stream<String> coreviaAiText(Stream<List<int>> bytes) async* {
       data.add(value);
     }
   }
-  throw CoreviaError('AI_STREAM_INTERRUPTED', 'AI stream ended before completion.');
+  throw CoreviaError(
+      'AI_STREAM_INTERRUPTED', 'AI stream ended before completion.');
 }

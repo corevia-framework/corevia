@@ -1,4 +1,7 @@
 {
-  "items": [{"name": "Corevia demo item", "price": 49.5}, {"name": "Shipping", "price": 5}],
+  "items": [
+    { "name": "Corevia demo item", "price": 49.5 },
+    { "name": "Shipping", "price": 5 }
+  ],
   "email": "developer@example.com"
 }

@@ -1,0 +1,15 @@
+{
+  "printWidth": 100,
+  "tabWidth": 2,
+  "useTabs": false,
+  "singleQuote": true,
+  "endOfLine": "lf",
+  "phpVersion": "8.2",
+  "trailingCommaPHP": false,
+  "overrides": [
+    {
+      "files": ["*.php", "*.php.stub", "corevia"],
+      "options": { "tabWidth": 4 }
+    }
+  ]
+}

@@ -7,8 +7,8 @@ namespace Corevia\Auth;
  */
 interface OAuthProvider
 {
-    public function authorizationEndpoint():string;
-    public function clientId():string;
-    public function scopes():array;
-    public function identity(string $code,string $verifier,string $redirectUri):string;
+    public function authorizationEndpoint(): string;
+    public function clientId(): string;
+    public function scopes(): array;
+    public function identity(string $code, string $verifier, string $redirectUri): string;
 }

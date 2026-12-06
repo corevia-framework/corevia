@@ -11,7 +11,15 @@ final class PublishOrder implements Action
 {
     public function handle(State $state, ExecutionContext $context): State|ActionResult
     {
-        $errors = $context->events->emit(new OrderCreated($state->data['order_id'], (float) $state->data['total'], $context->traceId));
-        return $errors ? ActionResult::failure('EVENT_DELIVERY_FAILED', 'Order event listener failed.', true) : $state;
+        $errors = $context->events->emit(
+            new OrderCreated(
+                $state->data['order_id'],
+                (float) $state->data['total'],
+                $context->traceId
+            )
+        );
+        return $errors
+            ? ActionResult::failure('EVENT_DELIVERY_FAILED', 'Order event listener failed.', true)
+            : $state;
     }
 }

@@ -1,4 +1,5 @@
 """Loopback model host. Model factories are operator-selected, never request-selected."""
+
 import argparse
 import hmac
 import json
@@ -13,7 +14,9 @@ from .scopes import execution_scope
 class ModelService:
     def __init__(self, model, token, name="local", concurrency=1):
         if not isinstance(token, str) or len(token) < 32 or not 1 <= concurrency <= 16:
-            raise ValueError("Use a private token of at least 32 characters and bounded concurrency.")
+            raise ValueError(
+                "Use a private token of at least 32 characters and bounded concurrency."
+            )
         self.model, self.token, self.name = model, token, name
         self.slots = threading.BoundedSemaphore(concurrency)
         self.closed = False
@@ -40,7 +43,9 @@ class ModelServer(ThreadingHTTPServer):
 
     def __init__(self, address, service):
         if address[0] != "127.0.0.1":
-            raise ValueError("Model hosts bind loopback; expose through an authenticated TLS proxy.")
+            raise ValueError(
+                "Model hosts bind loopback; expose through an authenticated TLS proxy."
+            )
         self.service = service
         super().__init__(address, ModelHandler)
 
@@ -82,7 +87,14 @@ class ModelHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.authorized():
-            self.reply(200 if self.path == "/health" else 404, {"ready": not self.server.service.closed} if self.path == "/health" else {"error": {"code": "NOT_FOUND"}})
+            self.reply(
+                200 if self.path == "/health" else 404,
+                (
+                    {"ready": not self.server.service.closed}
+                    if self.path == "/health"
+                    else {"error": {"code": "NOT_FOUND"}}
+                ),
+            )
 
     def do_POST(self):
         if not self.authorized():
@@ -103,7 +115,10 @@ class ModelHandler(BaseHTTPRequestHandler):
                 held = False
 
         try:
-            if self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+            if (
+                self.headers.get("Transfer-Encoding")
+                or self.headers.get("Content-Type", "").split(";")[0] != "application/json"
+            ):
                 raise ValueError("Unsupported body framing.")
             if len(self.headers.get_all("Content-Length", [])) != 1:
                 raise ValueError("Ambiguous body length.")
@@ -113,25 +128,58 @@ class ModelHandler(BaseHTTPRequestHandler):
             raw = self.rfile.read(size)
             if len(raw) != size:
                 raise ValueError("Incomplete body.")
-            data = json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Non-finite JSON")))
+            data = json.loads(
+                raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Non-finite JSON"))
+            )
             if not isinstance(data, dict) or data.get("model") != service.name:
                 raise ValueError("Invalid model.")
             payload = None
             with execution_scope("ai.inference", {"model": service.name}):
                 if self.path == "/v1/embeddings":
                     texts = data.get("input")
-                    if not isinstance(texts, list) or not 1 <= len(texts) <= 16 or any(not isinstance(t, str) or len(t.encode()) > 4096 for t in texts):
+                    if (
+                        not isinstance(texts, list)
+                        or not 1 <= len(texts) <= 16
+                        or any(not isinstance(t, str) or len(t.encode()) > 4096 for t in texts)
+                    ):
                         raise ValueError("Invalid embedding input.")
                     vectors = list(service.model.embed(texts))
-                    if len(vectors) != len(texts) or any(not isinstance(v, (list, tuple)) or not 1 <= len(v) <= 4096 or any(isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) for n in v) for v in vectors):
+                    if len(vectors) != len(texts) or any(
+                        not isinstance(v, (list, tuple))
+                        or not 1 <= len(v) <= 4096
+                        or any(
+                            isinstance(n, bool)
+                            or not isinstance(n, (int, float))
+                            or not math.isfinite(n)
+                            for n in v
+                        )
+                        for v in vectors
+                    ):
                         raise RuntimeError("Invalid model embedding output.")
-                    payload = {"data": [{"index": i, "embedding": v} for i, v in enumerate(vectors)]}
+                    payload = {
+                        "data": [{"index": i, "embedding": v} for i, v in enumerate(vectors)]
+                    }
                 else:
                     messages = data.get("messages")
                     maximum = data.get("max_completion_tokens", data.get("max_tokens", 256))
-                    if not isinstance(maximum, int) or isinstance(maximum, bool) or not 1 <= maximum <= 8192 or data.get("stream") is not True:
+                    if (
+                        not isinstance(maximum, int)
+                        or isinstance(maximum, bool)
+                        or not 1 <= maximum <= 8192
+                        or data.get("stream") is not True
+                    ):
                         raise ValueError("Invalid inference options.")
-                    if not isinstance(messages, list) or not 1 <= len(messages) <= 64 or any(not isinstance(m, dict) or set(m) != {"role", "content"} or m["role"] not in {"system", "user", "assistant"} or not isinstance(m["content"], str) for m in messages):
+                    if (
+                        not isinstance(messages, list)
+                        or not 1 <= len(messages) <= 64
+                        or any(
+                            not isinstance(m, dict)
+                            or set(m) != {"role", "content"}
+                            or m["role"] not in {"system", "user", "assistant"}
+                            or not isinstance(m["content"], str)
+                            for m in messages
+                        )
+                    ):
                         raise ValueError("Invalid messages.")
                     if sum(len(m["content"].encode()) for m in messages) > 65536:
                         raise ValueError("Context too large.")
@@ -150,7 +198,16 @@ class ModelHandler(BaseHTTPRequestHandler):
                             total += len(text.encode())
                             if total > 1048576 or time.monotonic() > deadline:
                                 raise RuntimeError("Inference budget exceeded.")
-                            self.wfile.write(("data: " + json.dumps({"choices": [{"delta": {"content": text}}]}, ensure_ascii=False) + "\n\n").encode())
+                            self.wfile.write(
+                                (
+                                    "data: "
+                                    + json.dumps(
+                                        {"choices": [{"delta": {"content": text}}]},
+                                        ensure_ascii=False,
+                                    )
+                                    + "\n\n"
+                                ).encode()
+                            )
                             self.wfile.flush()
                     finally:
                         if hasattr(iterator, "close"):
@@ -174,13 +231,26 @@ class ModelHandler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
             else:
-                self.reply(422 if isinstance(error, (ValueError, UnicodeError)) else 500, {"error": {"code": "INVALID_INPUT" if isinstance(error, (ValueError, UnicodeError)) else "INFERENCE_FAILED"}})
+                self.reply(
+                    422 if isinstance(error, (ValueError, UnicodeError)) else 500,
+                    {
+                        "error": {
+                            "code": (
+                                "INVALID_INPUT"
+                                if isinstance(error, (ValueError, UnicodeError))
+                                else "INFERENCE_FAILED"
+                            )
+                        }
+                    },
+                )
         finally:
             self.close_connection = True
             release()
 
+
 class DemoModel:
     """Explicit echo fixture for transport learning; not an LLM."""
+
     def stream(self, messages, maximum):
         yield "Demo echo: "
         yield messages[-1]["content"][:maximum]
@@ -200,7 +270,9 @@ def main():
             parser.error("Demo mode is development-only.")
         model = DemoModel()
     else:
-        parser.error("Use tools/model-host.py for an operator-controlled model factory, or explicit --demo.")
+        parser.error(
+            "Use tools/model-host.py for an operator-controlled model factory, or explicit --demo."
+        )
     service = ModelService(model, os.environ.get("MODEL_WORKER_TOKEN", ""), args.model)
     try:
         server = ModelServer(("127.0.0.1", args.port), service)

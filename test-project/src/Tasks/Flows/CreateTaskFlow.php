@@ -12,9 +12,13 @@ final class CreateTaskFlow
     {
         // Critical failures stop here. Non-critical failures keep the saved task intact.
         return Flow::define('tasks.create')
-            ->step('tasks.validateTitle')->critical()
-            ->step('tasks.save')->critical()
-            ->step('tasks.publishCreated')->nonCritical()
-            ->step('tasks.createReminder')->nonCritical();
+            ->step('tasks.validateTitle')
+            ->critical()
+            ->step('tasks.save')
+            ->critical()
+            ->step('tasks.publishCreated')
+            ->nonCritical()
+            ->step('tasks.createReminder')
+            ->nonCritical();
     }
 }

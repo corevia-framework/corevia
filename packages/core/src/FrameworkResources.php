@@ -16,9 +16,9 @@ final class FrameworkResources
         $entry = match ($package) {
             'auth' => 'packages/auth/src/AuthService.php',
             'ai' => 'packages/ai/src/AiClient.php',
-            default => throw new \InvalidArgumentException('Unknown starter package.'),
+            default => throw new \InvalidArgumentException('Unknown starter package.')
         };
-        return is_file($application . '/' . $entry)
-            || is_file($application . '/vendor/corevia-framework/runtime/' . $entry);
+        return is_file($application . '/' . $entry) ||
+            is_file($application . '/vendor/corevia-framework/runtime/' . $entry);
     }
 }

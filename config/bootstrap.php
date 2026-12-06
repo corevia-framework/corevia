@@ -10,15 +10,16 @@ use App\Payments\PaymentsModule;
 use App\Shared\DemoLedger;
 use Corevia\Core\{ConfigRepository, Corevia, JsonLogger, RunStore};
 use Corevia\Http\{Request, Router};
-use Corevia\Persistence\{DatabaseManager,PdoRunStore};
+use Corevia\Persistence\{DatabaseManager, PdoRunStore};
 use Corevia\Protocol\RemoteAction;
 use Corevia\Realtime\{Broadcaster, SocketBroadcaster};
 
 require_once dirname(__DIR__) . '/autoload.php';
 
 return static function (string $basePath): array {
-    if(!class_exists(PDO::class) || !in_array('sqlite',PDO::getAvailableDrivers(),true)){
-        $web=require $basePath.'/config/web.php';return $web($basePath);
+    if (!class_exists(PDO::class) || !in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+        $web = require $basePath . '/config/web.php';
+        return $web($basePath);
     }
     $storage = getenv('COREVIA_STORAGE') ?: $basePath . '/storage';
     if (!is_dir($storage) && !mkdir($storage, 0700, true) && !is_dir($storage)) {
@@ -41,32 +42,70 @@ return static function (string $basePath): array {
     $store = new PdoRunStore($pdo);
     $logger = new JsonLogger($storage . '/runtime.log');
     $environment = getenv('APP_ENV') ?: 'development';
-    $configuration = ConfigRepository::load($basePath . '/config/settings', $environment, $storage . '/config-' . $environment . '.json');
+    $configuration = ConfigRepository::load(
+        $basePath . '/config/settings',
+        $environment,
+        $storage . '/config-' . $environment . '.json'
+    );
     $app = Corevia::create($basePath, $store, $logger, $configuration);
     try {
-    $database=new DatabaseManager($configuration->get('database',[]));
-    $app->container->set(DatabaseManager::class,$database);
-    $app->onShutdown(static fn()=>$database->disconnect());
-    $ledger = new DemoLedger($pdo);
-    $controlPort = (int) (getenv('COREVIA_CONTROL_PORT') ?: 8082);
-    $broadcast = new SocketBroadcaster($secret, $controlPort);
-    $app->container->set(RunStore::class, $store);
-    $app->container->set(DemoLedger::class, $ledger);
-    $app->container->set(Broadcaster::class, $broadcast);
-    $app->container->set(SendConfirmation::class, new SendConfirmation($ledger, $storage . '/notifications.online'));
-    $fraudUrl = getenv('COREVIA_FRAUD_URL');
-    $app->container->set(FraudCheck::class, new FraudCheck($fraudUrl ? new RemoteAction($fraudUrl, getenv('COREVIA_WORKER_TOKEN') ?: null) : null));
-    $disabled = array_filter(explode(',', getenv('COREVIA_DISABLED_MODULES') ?: ''));
-    $app->modules([OrdersModule::class, PaymentsModule::class, NotificationsModule::class], $disabled);
-    $app->boot();
-    $origins = array_filter(explode(',', getenv('COREVIA_ORIGINS') ?: 'http://localhost:8081,http://127.0.0.1:8081'));
-    $router = new Router($app, $origins);
-    $router->add('GET', '/health', static fn (): \Corevia\Http\Response => new \Corevia\Http\Response(['cvp' => '1.0', 'modules' => $app->registry->publicHealth()]));
-    $router->flow('POST', '/checkout', 'checkout');
-    $apiToken = getenv('COREVIA_API_TOKEN');
-    if ($apiToken) {
-        $router->actionGateway(['orders.get'], static fn (Request $request): bool => hash_equals('Bearer ' . $apiToken, $request->header('authorization')));
+        $database = new DatabaseManager($configuration->get('database', []));
+        $app->container->set(DatabaseManager::class, $database);
+        $app->onShutdown(static fn() => $database->disconnect());
+        $ledger = new DemoLedger($pdo);
+        $controlPort = (int) (getenv('COREVIA_CONTROL_PORT') ?: 8082);
+        $broadcast = new SocketBroadcaster($secret, $controlPort);
+        $app->container->set(RunStore::class, $store);
+        $app->container->set(DemoLedger::class, $ledger);
+        $app->container->set(Broadcaster::class, $broadcast);
+        $app->container->set(
+            SendConfirmation::class,
+            new SendConfirmation($ledger, $storage . '/notifications.online')
+        );
+        $fraudUrl = getenv('COREVIA_FRAUD_URL');
+        $app->container->set(
+            FraudCheck::class,
+            new FraudCheck(
+                $fraudUrl
+                    ? new RemoteAction($fraudUrl, getenv('COREVIA_WORKER_TOKEN') ?: null)
+                    : null
+            )
+        );
+        $disabled = array_filter(explode(',', getenv('COREVIA_DISABLED_MODULES') ?: ''));
+        $app->modules(
+            [OrdersModule::class, PaymentsModule::class, NotificationsModule::class],
+            $disabled
+        );
+        $app->boot();
+        $origins = array_filter(
+            explode(',', getenv('COREVIA_ORIGINS') ?: 'http://localhost:8081,http://127.0.0.1:8081')
+        );
+        $router = new Router($app, $origins);
+        $router->add(
+            'GET',
+            '/health',
+            static fn(): \Corevia\Http\Response => new \Corevia\Http\Response([
+                'cvp' => '1.0',
+                'modules' => $app->registry->publicHealth()
+            ])
+        );
+        $router->flow('POST', '/checkout', 'checkout');
+        $apiToken = getenv('COREVIA_API_TOKEN');
+        if ($apiToken) {
+            $router->actionGateway(
+                ['orders.get'],
+                static fn(Request $request): bool => hash_equals(
+                    'Bearer ' . $apiToken,
+                    $request->header('authorization')
+                )
+            );
+        }
+        return compact('app', 'router', 'secret', 'storage', 'origins', 'controlPort');
+    } catch (Throwable $error) {
+        try {
+            $app->shutdown();
+        } catch (Throwable) {
+        }
+        throw $error;
     }
-    return compact('app', 'router', 'secret', 'storage', 'origins', 'controlPort');
-    } catch (Throwable $error) { try { $app->shutdown(); } catch (Throwable) {} throw $error; }
 };

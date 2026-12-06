@@ -8,9 +8,7 @@ final class LocalEventBus implements EventBus
 {
     private array $handlers = [];
 
-    public function __construct(private readonly Logger $logger)
-    {
-    }
+    public function __construct(private readonly Logger $logger) {}
 
     public function on(string $event, callable $handler): void
     {
@@ -25,7 +23,10 @@ final class LocalEventBus implements EventBus
                 $handler($event);
             } catch (\Throwable $exception) {
                 $errors[] = new Error('EVENT_HANDLER_FAILED', 'Event listener failed.');
-                $this->logger->log('error', 'Event handler failed', ['event' => (str_contains($event::class,"\0")?'AnonymousEvent':$event::class), 'exception' => ExceptionIdentity::name($exception)]);
+                $this->logger->log('error', 'Event handler failed', [
+                    'event' => str_contains($event::class, "\0") ? 'AnonymousEvent' : $event::class,
+                    'exception' => ExceptionIdentity::name($exception)
+                ]);
             }
         }
         return $errors;

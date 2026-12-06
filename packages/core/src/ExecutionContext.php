@@ -13,9 +13,8 @@ final readonly class ExecutionContext
         public string $module,
         public EventBus $events,
         public Logger $logger,
-        public string $requestId = '',
-    ) {
-    }
+        public string $requestId = ''
+    ) {}
 
     /** Stable across retries; external side effects must use this key. */
     public function operationKey(string $action): string

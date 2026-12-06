@@ -18,9 +18,7 @@ use Learning\Tasks\Flows\CreateTaskFlow;
 
 final class TasksModule implements Module
 {
-    public function __construct(private readonly Logger $logger)
-    {
-    }
+    public function __construct(private readonly Logger $logger) {}
 
     public function name(): string
     {
@@ -39,15 +37,17 @@ final class TasksModule implements Module
             'tasks.save' => SaveTask::class,
             'tasks.publishCreated' => PublishTaskCreated::class,
             'tasks.createReminder' => CreateReminder::class,
-            'tasks.complete' => CompleteTask::class,
+            'tasks.complete' => CompleteTask::class
         ]);
         $context->flows([
             CreateTaskFlow::define(),
-            Flow::define('tasks.complete')->step('tasks.complete')->critical(),
+            Flow::define('tasks.complete')->step('tasks.complete')->critical()
         ]);
         $context->on(TaskCreated::class, function (TaskCreated $event): void {
             $this->logger->log('info', 'task.created event received', [
-                'module' => 'tasks', 'task_id' => $event->id, 'trace_id' => $event->traceId,
+                'module' => 'tasks',
+                'task_id' => $event->id,
+                'trace_id' => $event->traceId
             ]);
         });
     }

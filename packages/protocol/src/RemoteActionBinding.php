@@ -9,6 +9,11 @@ final readonly class RemoteActionBinding implements Action
     public function __construct(private RemoteAction $remote, private string $target) {}
     public function handle(State $state, ExecutionContext $context): ActionResult
     {
-        return $this->remote->call($this->target, $state->data, $context->traceId, $context->requestId);
+        return $this->remote->call(
+            $this->target,
+            $state->data,
+            $context->traceId,
+            $context->requestId
+        );
     }
 }

@@ -1,4 +1,27 @@
-<?php $ui??=new \Corevia\Auth\AuthPresentation();$stack??='bootstrap';$t=$ui->text(...);$title=$t('Complete provider sign in'); ?>
-<?= $__render('auth.header',compact('ui','title','stack')) ?>
-<div class="auth-settings"><section class="auth-surface"><h1><?= $e($title) ?></h1><p id="auth-feedback" role="status" tabindex="-1" data-account-notice aria-live="polite" aria-atomic="true"></p><form method="post" action="/auth/oauth/mfa" data-account-action="/auth/oauth/mfa"><input type="hidden" name="_token" value="<?= $e($csrf) ?>"><label for="code"><?= $e($t('Authenticator or recovery code')) ?></label><input id="code" name="code" autocomplete="one-time-code" maxlength="32" required><button><?= $e($t('Sign in')) ?></button></form><p><a href="/login"><?= $e($t('Start again')) ?></a></p></section></div>
-<?= $__render('auth.footer',compact('ui')) ?>
+<?php $ui ??= new \Corevia\Auth\AuthPresentation();
+$stack ??= 'bootstrap';
+$t = $ui->text(...);
+$title = $t('Complete provider sign in');
+?>
+<?= $__render('auth.header', compact('ui', 'title', 'stack')) ?>
+<div class="auth-settings">
+    <section class="auth-surface">
+        <h1><?= $e($title) ?></h1>
+        <p
+            id="auth-feedback"
+            role="status"
+            tabindex="-1"
+            data-account-notice
+            aria-live="polite"
+            aria-atomic="true"
+        ></p>
+        <form method="post" action="/auth/oauth/mfa" data-account-action="/auth/oauth/mfa">
+            <input type="hidden" name="_token" value="<?= $e($csrf) ?>" />
+            <label for="code"><?= $e($t('Authenticator or recovery code')) ?></label>
+            <input id="code" name="code" autocomplete="one-time-code" maxlength="32" required />
+            <button><?= $e($t('Sign in')) ?></button>
+        </form>
+        <p><a href="/login"><?= $e($t('Start again')) ?></a></p>
+    </section>
+</div>
+<?= $__render('auth.footer', compact('ui')) ?>

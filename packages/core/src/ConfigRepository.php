@@ -8,12 +8,16 @@ namespace Corevia\Core;
 final class ConfigRepository
 {
     /** Audited loader for one explicitly named application configuration file. */
-    public static function applicationFile(string $base,string $name):array
+    public static function applicationFile(string $base, string $name): array
     {
-        if(!preg_match('/^[a-z][a-z0-9_-]{0,63}\\.php$/D',$name)){throw new \InvalidArgumentException('Use a named application configuration file.');}
-        $path=ApplicationFiles::path($base,'config/'.$name,true);
-        $value=require $path;
-        if(!is_array($value)){throw new \InvalidArgumentException('Application configuration must return an array.');}
+        if (!preg_match('/^[a-z][a-z0-9_-]{0,63}\\.php$/D', $name)) {
+            throw new \InvalidArgumentException('Use a named application configuration file.');
+        }
+        $path = ApplicationFiles::path($base, 'config/' . $name, true);
+        $value = require $path;
+        if (!is_array($value)) {
+            throw new \InvalidArgumentException('Application configuration must return an array.');
+        }
         return $value;
     }
 
@@ -72,7 +76,13 @@ final class ConfigRepository
     public static function merge(array $base, array $overlay): array
     {
         foreach ($overlay as $key => $value) {
-            if (is_array($value) && $value !== [] && !array_is_list($value) && is_array($base[$key] ?? null) && !array_is_list($base[$key])) {
+            if (
+                is_array($value) &&
+                $value !== [] &&
+                !array_is_list($value) &&
+                is_array($base[$key] ?? null) &&
+                !array_is_list($base[$key])
+            ) {
                 $base[$key] = self::merge($base[$key], $value);
             } else {
                 $base[$key] = $value;
@@ -81,8 +91,11 @@ final class ConfigRepository
         return $base;
     }
 
-    public static function load(string $directory, string $environment = 'development', ?string $cachePath = null): self
-    {
+    public static function load(
+        string $directory,
+        string $environment = 'development',
+        ?string $cachePath = null
+    ): self {
         if (!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $environment)) {
             throw new \InvalidArgumentException('Invalid environment name.');
         }
@@ -91,7 +104,12 @@ final class ConfigRepository
                 throw new \LengthException('Configuration cache exceeds 1 MiB.');
             }
             $cache = json_decode(file_get_contents($cachePath), true, 64, JSON_THROW_ON_ERROR);
-            if (!is_array($cache) || ($cache['format'] ?? null) !== 1 || ($cache['environment'] ?? null) !== $environment || !is_array($cache['values'] ?? null)) {
+            if (
+                !is_array($cache) ||
+                ($cache['format'] ?? null) !== 1 ||
+                ($cache['environment'] ?? null) !== $environment ||
+                !is_array($cache['values'] ?? null)
+            ) {
                 throw new \InvalidArgumentException('Invalid or mismatched configuration cache.');
             }
             return new self($cache['values']);
@@ -102,7 +120,7 @@ final class ConfigRepository
         $read = static function (string $path): array {
             $config = [];
             foreach (glob($path . '/*.php') ?: [] as $file) {
-                $value = (static fn (string $filename): mixed => require $filename)($file);
+                $value = (static fn(string $filename): mixed => require $filename)($file);
                 if (!is_array($value)) {
                     throw new \InvalidArgumentException('Configuration files must return arrays.');
                 }
@@ -110,7 +128,9 @@ final class ConfigRepository
             }
             return $config;
         };
-        return new self(self::merge($read($directory), $read($directory . '/environments/' . $environment)));
+        return new self(
+            self::merge($read($directory), $read($directory . '/environments/' . $environment))
+        );
     }
 
     public function cache(string $path, string $environment): void
@@ -118,13 +138,20 @@ final class ConfigRepository
         if (!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $environment)) {
             throw new \InvalidArgumentException('Invalid environment name.');
         }
-        $json = json_encode(['format' => 1, 'environment' => $environment, 'values' => $this->values], JSON_THROW_ON_ERROR);
+        $json = json_encode(
+            ['format' => 1, 'environment' => $environment, 'values' => $this->values],
+            JSON_THROW_ON_ERROR
+        );
         if (strlen($json) > 1048576) {
             throw new \LengthException('Configuration cache exceeds 1 MiB.');
         }
         $temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
         try {
-            if (file_put_contents($temporary, $json, LOCK_EX) === false || !chmod($temporary, 0600) || !rename($temporary, $path)) {
+            if (
+                file_put_contents($temporary, $json, LOCK_EX) === false ||
+                !chmod($temporary, 0600) ||
+                !rename($temporary, $path)
+            ) {
                 throw new \RuntimeException('Cannot write private configuration cache.');
             }
         } finally {
@@ -136,8 +163,15 @@ final class ConfigRepository
 
     private static function validate(mixed $value, int $depth = 0): void
     {
-        if ($depth > 60 || is_object($value) || is_resource($value) || (is_float($value) && !is_finite($value))) {
-            throw new \InvalidArgumentException('Configuration must contain finite JSON-compatible values.');
+        if (
+            $depth > 60 ||
+            is_object($value) ||
+            is_resource($value) ||
+            (is_float($value) && !is_finite($value))
+        ) {
+            throw new \InvalidArgumentException(
+                'Configuration must contain finite JSON-compatible values.'
+            );
         }
         if (is_array($value)) {
             foreach ($value as $item) {
