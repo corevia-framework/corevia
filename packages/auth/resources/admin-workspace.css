@@ -117,3 +117,19 @@ body.admin-shell{--admin-muted:var(--auth-muted);--admin-border:var(--auth-borde
 @media(prefers-reduced-motion:reduce){.admin-shell *{transition:none!important}}
 
 .admin-shell .select-field{margin-bottom:18px}.admin-shell .select-field label{margin-bottom:0}
+
+/* Progressive enhancement; forms and server authorization remain usable without JavaScript. */
+.admin-mobile-toggle{display:none!important}
+.admin-shell .page-disabled{opacity:.65;padding:4px 8px;border:1px solid var(--admin-border);border-radius:5px}
+.admin-shell .admin-confirmation{width:calc(100% - 32px);max-width:420px;padding:26px;border:1px solid var(--admin-border);border-radius:14px;color:var(--text);background:var(--surface);box-shadow:0 24px 80px #00000026}
+.admin-confirmation::backdrop{background:#0f172a88}
+.admin-shell .admin-confirmation p{font-size:14px;color:var(--admin-muted);margin:0 0 24px;line-height:1.65}
+.admin-shell .admin-confirmation button{min-height:44px;font-size:13px}
+.admin-shell .admin-confirmation .dialog-danger{background:#be123c;color:#fff}
+@media(min-width:900px){.admin-layout-sidebar .admin-nav-links{min-height:0;overflow:auto;align-content:start}.admin-layout-sidebar .sidebar-bottom{flex-shrink:0}}
+@media(max-width:899px){
+ .admin-shell.admin-enhanced .admin-mobile-toggle{display:flex!important;grid-column:1/-1;grid-row:2;justify-content:space-between;background:var(--surface);border:1px solid var(--admin-border);color:var(--text);width:100%;min-height:42px}
+ .admin-shell.admin-enhanced .admin-nav-links{display:none;grid-row:3;grid-column:1/-1;min-width:0}
+ .admin-shell.admin-enhanced.admin-nav-open .admin-nav-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:45vh;overflow:auto}
+ .admin-shell.admin-enhanced.admin-nav-open .admin-nav-links a{white-space:normal;min-width:0;overflow-wrap:anywhere}
+}

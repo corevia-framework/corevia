@@ -61,7 +61,7 @@ return static function (string $basePath): array {
     $app->boot();
     $origins = array_filter(explode(',', getenv('COREVIA_ORIGINS') ?: 'http://localhost:8081,http://127.0.0.1:8081'));
     $router = new Router($app, $origins);
-    $router->add('GET', '/health', static fn (): \Corevia\Http\Response => new \Corevia\Http\Response(['cvp' => '1.0', 'modules' => $app->registry->health()]));
+    $router->add('GET', '/health', static fn (): \Corevia\Http\Response => new \Corevia\Http\Response(['cvp' => '1.0', 'modules' => $app->registry->publicHealth()]));
     $router->flow('POST', '/checkout', 'checkout');
     $apiToken = getenv('COREVIA_API_TOKEN');
     if ($apiToken) {

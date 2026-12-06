@@ -27,11 +27,14 @@ final readonly class Console
 
     public function run(array $argv): int
     {
-        $options = [];
+        $options = [];$authDiagnosis=null;
         try {
             [$arguments, $options] = CommandCatalog::parse($argv, $this->basePath);
             $command = array_shift($arguments);
             $argv = [$argv[0], $command, ...$arguments];
+            if(in_array($command,['admin:user:create','admin:user:list','admin:user:reset-password','admin:user:unlock','admin:user:status'],true)){
+                $this->print((new AdminUsers($this->basePath))->run($command,$options));return 0;
+            }
             if (in_array($command,['admin:install','starter:admin','admin:status'],true)) {
                 $installer=new AdminInstaller($this->basePath);
                 $this->print($command==='admin:status'?$installer->status():$installer->install($options));return 0;
@@ -263,7 +266,7 @@ final readonly class Console
             }
             if ($command === 'test') {
                 $status=0;$found=false;
-                foreach (['tests/run.php','tests/v2/kernel.php','tests/v2/flows.php','tests/v2/protocol.php','tests/v2/tooling.php','tests/v2/upgrade.php','tests/v2/diagnostics.php','tests/v2/security.php','tests/features/databases.php','tests/features/web.php','tests/v3/composition.php','tests/v3/scopes.php','tests/v3/units.php','tests/v3/artifact-boot.php','tests/v3/contracts.php','tests/v3/profiles.php','tests/v3/auth.php','tests/v3/auth-storage.php','tests/v3/auth-recovery.php','tests/v3/identity.php','tests/v3/mail.php','tests/v3/adapters.php','tests/v3/distributed.php','tests/v3/ai.php','tests/v3/services.php','tests/v3/release.php','tests/v3/operations.php','tests/v4/hosting-presets.php','tests/v4/workers.php','tests/v4/data.php','tests/v4/application-toolkit.php','tests/v4/api.php','tests/v4/catalog.php','tests/v4/tenants.php','tests/v4/reliability.php','tests/v4/webhooks.php','tests/v4/error-privacy.php','tests/v4/observability.php','tests/v4/cancellation.php','tests/v4/scheduler.php','tests/v4/resilience.php','tests/v4/connected.php','tests/v4/sync.php','tests/v4/ai-platform.php','tests/v4/knowledge.php','tests/v4/tools.php','tests/v4/human-tool-review.php','tests/v4/audit.php','tests/v4/service-accounts.php','tests/v4/account-lifecycle.php','tests/v4/organization-sso.php','tests/v4/passkey-storage.php','tests/v402/data-views.php','tests/v402/flow-validation.php','tests/v402/branching.php','tests/v402/queue.php','tests/v402/admin-storage.php','tests/v402/errors.php'] as $test) {
+                foreach (['tests/run.php','tests/v2/kernel.php','tests/v2/flows.php','tests/v2/protocol.php','tests/v2/tooling.php','tests/v2/upgrade.php','tests/v2/diagnostics.php','tests/v2/security.php','tests/features/databases.php','tests/features/web.php','tests/v3/composition.php','tests/v3/scopes.php','tests/v3/units.php','tests/v3/artifact-boot.php','tests/v3/contracts.php','tests/v3/profiles.php','tests/v3/auth.php','tests/v3/auth-storage.php','tests/v3/auth-recovery.php','tests/v3/identity.php','tests/v3/mail.php','tests/v3/adapters.php','tests/v3/distributed.php','tests/v3/ai.php','tests/v3/services.php','tests/v3/release.php','tests/v3/operations.php','tests/v4/hosting-presets.php','tests/v4/workers.php','tests/v4/data.php','tests/v4/application-toolkit.php','tests/v4/api.php','tests/v4/catalog.php','tests/v4/tenants.php','tests/v4/reliability.php','tests/v4/webhooks.php','tests/v4/error-privacy.php','tests/v4/observability.php','tests/v4/cancellation.php','tests/v4/scheduler.php','tests/v4/resilience.php','tests/v4/connected.php','tests/v4/sync.php','tests/v4/ai-platform.php','tests/v4/knowledge.php','tests/v4/tools.php','tests/v4/human-tool-review.php','tests/v4/audit.php','tests/v4/service-accounts.php','tests/v4/account-lifecycle.php','tests/v4/organization-sso.php','tests/v4/passkey-storage.php','tests/v402/data-views.php','tests/v402/flow-validation.php','tests/v402/branching.php','tests/v402/queue.php','tests/v402/admin-storage.php','tests/v402/errors.php','tests/v403/origin.php','tests/v403/accounts.php','tests/v403/reliability.php','tests/v403/privacy.php'] as $test) {
                     if(!is_file($this->basePath.'/'.$test)){
                         if(is_dir($this->basePath.'/packages/core/src')){throw new \LogicException('Missing framework test entry point: '.$test);}
                         continue;
@@ -280,25 +283,6 @@ final readonly class Console
                 if (isset($options['offline'])) { $this->print(['current'=>Version::VERSION,'available'=>null,'checked'=>false,'message'=>'Offline mode; use Composer to review and install updates explicitly.']); return 0; }
                 passthru('composer outdated --direct --format=json --working-dir='.escapeshellarg($this->basePath),$code); return $code;
             }
-            if ($command === 'help') {
-                echo "migration:status | migration:up | migration:down [--connection=name --directory=database/migrations --steps=1]\nopenapi:export [--title=name --version=1.0.0]\n";
-                echo "app:upgrade --from=application --output=new-directory --runtime-path=package [--dry-run | --offline]\n";
-                echo "app:new <new-directory> [--features=web|api|auth,ai --stack=bootstrap|tailwind|react --database=json|sqlite|mysql|pgsql|mongodb --runtime-path=package-directory --dry-run]\nextension:check <catalog.json> [--features=id,id]\n";
-                echo "starter:upgrade [--path=existing-application] (read-only auth-starter upgrade preview)\n";
-                echo "hosting:prepare [--target=shared|vps|aws|azure --output=new-relative-storage-directory --dry-run]\n";
-                echo "hosting:check [--target=shared|vps|aws|azure --requirements=private.json --public-path=path]\n";
-                echo "auth:migrate | auth:outbox [--show=private-preview-file.json]\n";
-                echo "auth:roles --email=address --set=admin[,editor] [--tenant=id] (empty --set revokes roles)\n";
-                echo "mail:migrate | mail:status | mail:work [--once | --max=100]\n";
-                echo "starter:ai [--path=app --dry-run] | deploy:check [--multi-host]\n";
-                echo "coordination:migrate | queue:status | queue:dispatch <task> --input=file --idempotent | queue:work [--once | --max=100] [--budget-ms=20000]\n";
-                echo "starter:auth [--stack=bootstrap|tailwind|react --path=existing-project --dry-run --check]\n";
-                echo "profile:list | profile:show (COREVIA_PROFILE=web|api|worker|realtime|ai|full)\n";
-                echo "V3 foundations (unreleased): app:graph | app:compile | app:verify | app:inspect [--output=path --key-file=path]\ncontract:compile <manifest.json> [--output=directory --check]\n";
-                echo "Web starter: route:list | db:status | db:check <connection> | db:migrate <connection>\n";
-                echo "Corevia V2\n\nserve [--host=127.0.0.1 --port=8081]\nabout | routes | modules | flow:list | doctor\nflow:run <name> --input=file.json [--key=key]\nflow:show <run-id> | flow:inspect <run-id>\nflow:retry <run-id> <zero-based-step-index>\nflow:resume <run-id> [--event=name]\nrealtime:start [--host=127.0.0.1 --port=8080]\nrealtime:stop\nworker:start [--once] | worker:dispatch <flow> --input=file.json [--delay=seconds]\nmake:module <Name> | make:action <Name> | make:flow <Name> | make:event <Name>\nconfig:cache | cache:clear [--env=development]\ntest | upgrade:check | update:check [--offline]\n";
-                return 0;
-            }
             if (str_starts_with($command, 'make:')) {
                 return $this->generate(substr($command, 5), $argv[2] ?? '', isset($options['dry-run']));
             }
@@ -314,14 +298,26 @@ final readonly class Console
                     throw new \InvalidArgumentException('Host must be an IP address or localhost.');
                 }
                 $port = $this->port($options['port'] ?? '8081');
-                passthru(escapeshellarg(PHP_BINARY) . ' -S ' . escapeshellarg($host . ':' . $port) . ' -t ' . escapeshellarg($this->basePath . '/public') . ' ' . escapeshellarg($this->basePath . '/public/index.php'), $status);
+                $configured=getenv('APP_URL');
+                $origin=\Corevia\Http\WebOrigin::forServe($host,$port,$configured===false?null:$configured);
+                if(AuthDiagnostics::inspect($this->basePath)['installed']&&strtolower(getenv('APP_ENV')?:'development')==='production'&&(!is_string($configured)||$configured===''||!str_starts_with($origin,'https://'))){throw new \LogicException('Set an explicit HTTPS APP_URL for production. php corevia serve is a development server.');}
+                \Corevia\Http\TrustedProxy::configured();
+                $previous=getenv('APP_URL');putenv('APP_URL='.$origin);
+                fwrite(STDERR,'Corevia browser origin: '.$origin.' (APP_URL); use this exact address for session/CSRF forms.'.PHP_EOL);
+                $listener=(str_contains($host,':')?'['.$host.']':$host).':'.$port;
+                try{passthru(escapeshellarg(PHP_BINARY).' -S '.escapeshellarg($listener).' -t '.escapeshellarg($this->basePath.'/public').' '.escapeshellarg($this->basePath.'/public/index.php'),$status);}
+                finally{putenv($previous===false?'APP_URL':'APP_URL='.$previous);}
                 return $status;
+            }
+            if($command==='doctor'){
+                $authDiagnosis=AuthDiagnostics::inspect($this->basePath);
+                if(!$authDiagnosis['healthy']){$this->print(['healthy'=>false,'authentication'=>$authDiagnosis]);return 1;}
             }
             $bootstrap = require $this->basePath . (getenv('COREVIA_PROFILE') || getenv('COREVIA_BUILD_ARTIFACT')?'/config/runtime.php':'/config/bootstrap.php');
             $runtime = $bootstrap($this->basePath);
             $app = $runtime['app'];
             if(in_array($command,['realtime:start','realtime:stop'],true)){$app->requireFeature('websocket');$runtime=$this->realtimeRuntime($runtime,$command==='realtime:start');}
-            $execute = function () use ($command,$runtime,$app,$argv,$options): int {
+            $execute = function () use ($command,$runtime,$app,$argv,$options,$authDiagnosis): int {
             switch ($command) {
                 case 'routes':
                     $app->requireFeature('http');
@@ -381,7 +377,7 @@ final readonly class Console
                     if(($profile=$app->runtimeProfile())!==null || !class_exists(\PDO::class) || !in_array('sqlite',\PDO::getAvailableDrivers(),true)){
                         $ok=PHP_VERSION_ID>=80200 && extension_loaded('json') && is_writable($runtime['storage']);
                         foreach($app->registry->health() as $health){$ok=$ok && $health['status']==='healthy';}
-                        $this->print(['profile'=>$profile?->name??'web','features'=>$profile?->features??['http','views'],'healthy'=>$ok,'run_store'=>$app->config->get('runtime.run_store','json'),'modules'=>$app->registry->health()]);return $ok?0:1;
+                        $this->print(['profile'=>$profile?->name??'web','features'=>$profile?->features??['http','views'],'healthy'=>$ok,'authentication'=>$authDiagnosis??null,'run_store'=>$app->config->get('runtime.run_store','json'),'modules'=>$app->registry->health()]);return $ok?0:1;
                     }
                     $ok = true;
                     echo 'PHP version                  ' . PHP_VERSION . (PHP_VERSION_ID >= 80200 ? ' OK' : ' FAIL') . PHP_EOL;
@@ -394,6 +390,8 @@ final readonly class Console
                     $ok = $ok && $writable;
                     echo 'Writable storage             ' . ($writable ? 'OK' : 'FAIL') . PHP_EOL;
                     echo 'Database                     OK (SQLite)' . PHP_EOL;
+                    echo 'Authentication URL           '.($authDiagnosis['status']??'not checked').PHP_EOL;
+                    foreach($authDiagnosis['messages']??[] as $message){echo $message.PHP_EOL;}
                     $probe = @stream_socket_server('tcp://127.0.0.1:' . ($options['port'] ?? '8080'), $errno, $error);
                     echo 'Realtime port                ' . ($probe ? 'available' : 'in use; check realtime process') . PHP_EOL;
                     if ($probe) {

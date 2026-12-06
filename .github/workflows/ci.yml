@@ -94,6 +94,7 @@ jobs:
       - run: python tests/v402/queue.py
       - run: python tests/v402/admin.py
       - run: python tests/v402/upgrades.py
+      - run: python tests/v403/regressions.py
       - run: php -n tests/v4/features.php
       - run: python tools/v4-inventory.py
       - run: php -n tests/v4/hosting.php
@@ -148,6 +149,9 @@ jobs:
           COREVIA_PLAYWRIGHT: ${{ github.workspace }}/tools/node_modules/playwright-core
           COREVIA_ADMIN_STACK: tailwind
           COREVIA_ADMIN_LEGACY: '1'
+      - run: python tests/v403/regressions.py
+        env:
+          COREVIA_PLAYWRIGHT: ${{ github.workspace }}/tools/node_modules/playwright-core
       - run: node tests/v3/auth-browser.mjs
         env:
           COREVIA_AUTH_A11Y: '1'

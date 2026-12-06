@@ -13,7 +13,7 @@ final class CommandCatalog
     public static function entries(string $base): array
     {
         $names = explode(' ', 'about help list serve routes modules doctor test upgrade:check update:check config:cache cache:clear flow:list flow:run flow:show flow:inspect flow:retry flow:resume realtime:start realtime:stop worker:start worker:dispatch app:new app:upgrade app:graph app:compile app:verify app:inspect extension:check starter:auth starter:ai starter:upgrade hosting:prepare hosting:check deploy:check release:check openapi:export contract:compile db:status db:check db:migrate migration:status migration:up migration:down auth:migrate auth:outbox auth:roles mail:work mail:status mail:migrate coordination:migrate queue:status queue:dispatch queue:work');
-        $names = [...$names, 'profile:list', 'profile:show', 'route:list', 'test:app', 'seed:run', 'admin:install', 'starter:admin', 'admin:status', 'flow:validate', 'queue:failed', 'queue:show', 'queue:retry', 'queue:cancel'];
+        $names = [...$names, 'profile:list', 'profile:show', 'route:list', 'test:app', 'seed:run', 'admin:install', 'starter:admin', 'admin:status', 'admin:user:create', 'admin:user:list', 'admin:user:reset-password', 'admin:user:unlock', 'admin:user:status', 'flow:validate', 'queue:failed', 'queue:show', 'queue:retry', 'queue:cancel'];
         foreach (['module','action','flow','event','migration','controller','model','view','layout','request','middleware','route','service','job','command','test','seeder','factory','policy','resource','component','crud'] as $kind) { $names[] = 'make:' . $kind; }
         $result = [];
         foreach ([...$names, ...array_keys(self::ALIASES)] as $name) {
@@ -51,6 +51,20 @@ final class CommandCatalog
             str_starts_with($name, 'migration:') || isset(self::ALIASES[$name]) => 'Application SQL migrations; --module scopes history, --connection selects SQL.',
             $name === 'list' => 'List built-in and explicitly registered application commands.',
             $name === 'help' => 'Show command help. Options accept --key=value or --key value.',
+            $name === 'serve' => 'Start the development HTTP server; derive APP_URL from its bind address when unset.',
+            $name === 'doctor' => 'Check runtime, writable storage, APP_URL, auth cookie policy and explicit trusted proxies.',
+            $name === 'route:list' => 'List methods, paths, names, handlers, middleware and owners; filter without executing handlers.',
+            $name === 'admin:install' || $name === 'starter:admin' => 'Install or safely resume the admin panel using interactive or private JSON credentials.',
+            $name === 'admin:status' => 'Inspect private installation progress and owned-file changes without changing schema.',
+            $name === 'admin:user:create' => 'Create an admin member with explicit existing roles and private password input.',
+            $name === 'admin:user:list' => 'List bounded, paginated identity metadata without credentials or session tokens.',
+            $name === 'admin:user:status' => 'Show account access, admin membership, roles and MFA status by email.',
+            $name === 'admin:user:reset-password' => 'Set a new password privately and revoke sessions; preserve MFA and access state.',
+            $name === 'admin:user:unlock' => 'Unlock an admin account and clear its email login throttle; preserve MFA and IP limits.',
+            str_starts_with($name,'queue:') => 'Inspect or supervise SQL jobs with owner fencing; run coordination:migrate explicitly first.',
+            str_starts_with($name,'flow:') => 'Inspect, validate or execute a declared flow; automatic external exactly-once effects are not promised.',
+            $name === 'app:new' => 'Create a new isolated application with selected features; refuse existing destinations.',
+            $name === 'starter:auth' => 'Install a prebuilt auth starter without replacing application-owned files.',
             default => 'Corevia ' . $name . ' command.',
         };
     }
@@ -99,6 +113,10 @@ final class CommandCatalog
         $values = match ($name) {
             'serve','realtime:start'=>['host','port'],
             'admin:install','starter:admin'=>['stack','connection','layout','theme','primary-color','secondary-color','credentials-file'],
+            'admin:user:create'=>['roles','credentials-file'],
+            'admin:user:reset-password'=>['email','credentials-file'],
+            'admin:user:unlock','admin:user:status'=>['email'],
+            'admin:user:list'=>['page','per-page','search'],
             'route:list'=>['method','module','name','path'],
             'doctor'=>['port'],
             'flow:run'=>['input','key'],
@@ -126,6 +144,7 @@ final class CommandCatalog
         $flags = match ($name) {
             'app:new','starter:ai','hosting:prepare'=>['dry-run'],
             'admin:install','starter:admin'=>['dry-run','credentials-stdin'],
+            'admin:user:create','admin:user:reset-password'=>['credentials-stdin'],
             'app:upgrade'=>['offline','dry-run'],
             'starter:auth'=>['dry-run','check'],
             'contract:compile'=>['check'],
@@ -176,7 +195,7 @@ final class CommandCatalog
         $entries=self::entries($base);
         if ($name!==null && !isset($entries[$name])) { throw new \InvalidArgumentException('Unknown help command: '.$name); }
         if ($name!==null) {
-            $entry=$entries[$name];$text="php corevia $name".(str_starts_with($name,'make:')?" <Name>":"")."\n".$entry['description']."\n";
+            $entry=$entries[$name];$text="php corevia $name".(str_starts_with($name,'make:')?" <Name>":match($name){'app:new'=>" <new-directory>",'flow:retry'=>" <run-id> <step-index>",'flow:run','worker:dispatch'=>" <flow-name>",'flow:show','flow:inspect','flow:resume'=>" <run-id>",'queue:show','queue:retry','queue:cancel'=>" <job-id>",default=>""})."\n".$entry['description']."\n";
             foreach ($entry['options']??[] as $option=>$type) { $text.='  --'.$option.($type==='flag'?'':'=<value>')."\n"; }
             return $text."Use --key=value or --key value; quote an entire --fields value. No overwrite/force mode.\n";
         }

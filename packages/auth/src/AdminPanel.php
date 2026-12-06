@@ -55,6 +55,7 @@ class AdminPanel
         if(!is_subclass_of($class,self::class)){throw new \InvalidArgumentException('Admin controller must extend AdminPanel.');}
         $controller=$app->container->get($class);
         $router->get('/admin/branding/logo',[$controller,'branding']);
+        $router->get('/admin/assets/admin.js',static fn():Response=>new Response((string)file_get_contents(dirname(__DIR__).'/resources/admin-workspace.js'),200,['Content-Type'=>'text/javascript; charset=utf-8','X-Content-Type-Options'=>'nosniff']));
         $router->get('/admin/assets/admin.css',fn():Response=>new Response($controller->stylesheet(),200,['Content-Type'=>'text/css; charset=utf-8','X-Content-Type-Options'=>'nosniff']));
         $asset=ApplicationFiles::path($app->basePath,$definition['asset']??'',true);
         $router->get('/admin/assets/framework.css',fn():Response=>new Response((string)file_get_contents($asset),200,['Content-Type'=>'text/css; charset=utf-8','X-Content-Type-Options'=>'nosniff']));
@@ -142,8 +143,19 @@ class AdminPanel
     private function csrf(Request $request): string { return '<input type="hidden" name="_token" value="'.View::escape($this->context($request)->csrf).'">'; }
     private function errors(array $errors): string
     {
-        $html='<div role="alert"><ul>';
-        foreach($errors as $field=>$messages){$html.='<li>'.View::escape($field.': '.implode(', ',$messages)).'</li>';}
+        $copy=[
+            'required'=>'This field is required.','invalid'=>'Check this value and try again.',
+            'unknown_role'=>'Choose an existing role.','unknown_permission'=>'Choose a listed permission.',
+            'invalid_name_email_active_or_roles'=>'Use a valid name and email address, an account status and existing roles.',
+            'reserved_or_invalid'=>'Choose a unique role name using letters, numbers, underscores or hyphens. System roles are protected.',
+            'not_writable'=>'This form contains a field that cannot be changed.',
+            'use_png_jpeg_webp_max_32kib_1024px'=>'Choose a PNG, JPEG or WebP image up to 32 KiB and 1024 pixels per side.',
+        ];
+        $html='<div role="alert"><strong>Please check your information</strong><ul>';
+        foreach($errors as $field=>$messages){foreach($messages as $code){
+            $message=$copy[$code]??ucfirst(str_replace('_',' ',$code)).'.';
+            $html.='<li data-error-code="'.View::escape($code).'">'.View::escape(ucfirst(str_replace('_',' ',$field))).': '.View::escape($message).'</li>';
+        }}
         return $html.'</ul></div>';
     }
     private function field(string $key, string $label, mixed $value='', string $type='text'): string
@@ -153,7 +165,7 @@ class AdminPanel
     private function select(string $key, string $label, array $choices, string $value): string
     {
         $html='<div class="select-field"><label for="admin-'.View::escape($key).'">'.View::escape($label).'</label><select id="admin-'.View::escape($key).'" name="'.View::escape($key).'">';
-        foreach($choices as $choice){$html.='<option value="'.View::escape($choice).'"'.($choice===$value?' selected':'').'>'.View::escape($choice).'</option>';}
+        foreach($choices as $choice){$html.='<option value="'.View::escape($choice).'"'.($choice===$value?' selected':'').'>'.View::escape($key==='active'?($choice==='1'?'Enabled':'Disabled'):$choice).'</option>';}
         return $html.'</select></div>';
     }
     private function checks(string $key, array $choices, array $values): string
@@ -278,9 +290,10 @@ class AdminPanel
             $this->allow($request,'admin.users.read');$page=$this->directory($request->attributes['query']??[]);
             if($this->api($request)){$data=$page['data'];unset($page['data']);return ApiResponse::data($data,200,$page);}
             $html='<form class="toolbar" method="get">'.$this->field('q','Search email',$request->attributes['query']['q']??'').'<button>Search</button><a class="button-link" href="/admin/users/create">Create user</a></form><div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Active</th><th>Roles</th><th>Actions</th></tr></thead><tbody>';
+            if($page['data']===[]){$html.='<tr><td colspan="5" class="empty-state">No users match your search. <a href="/admin/users">Clear search</a> or create a user.</td></tr>';}
             foreach($page['data'] as $user){
                 $id=View::escape($user['id']);
-                $html.='<tr><td>'.View::escape($user['name']).'</td><td>'.View::escape($user['email']).'</td><td>'.('<span class="status-badge'.($user['active']?' is-active':'').'">'.($user['active']?'Active':'Inactive').'</span>').'</td><td>'.implode(' ',array_map(static fn($role)=>'<span class="role-tag">'.View::escape($role).'</span>',$user['roles'])).'</td><td><div class="row-actions"><a href="/admin/users/'.$id.'/edit">Edit</a><form method="post" action="/admin/users/'.$id.'/delete">'.$this->csrf($request).'<button>Delete user</button></form></div></td></tr>';
+                $html.='<tr><td>'.View::escape($user['name']).'</td><td>'.View::escape($user['email']).'</td><td>'.('<span class="status-badge'.($user['active']?' is-active':'').'">'.($user['active']?'Active':'Inactive').'</span>').'</td><td>'.implode(' ',array_map(static fn($role)=>'<span class="role-tag">'.View::escape($role).'</span>',$user['roles'])).'</td><td><div class="row-actions"><a href="/admin/users/'.$id.'/edit">Edit</a><form method="post" data-confirm="Delete this user? This action cannot be undone." action="/admin/users/'.$id.'/delete">'.$this->csrf($request).'<button>Delete user</button></form></div></td></tr>';
             }
             return $this->page($request,'Users',$html.'</tbody></table></div>'.$this->pagination('/admin/users',$page,$request->attributes['query']??[]));
         });
@@ -373,7 +386,7 @@ class AdminPanel
             foreach($roles as $name=>$permissions){
                 $html.='<article><h2>'.View::escape($name).'</h2>';
                 if($name==='superadmin'){$html.='<p class="helper-text">Protected system role</p><span class="role-tag">Full administrative access</span></article>';continue;}
-                $html.='<form method="post" action="/admin/roles">'.$this->csrf($request).$this->field('name','Role name',$name).$this->checks('permissions',AdminRepository::PERMISSIONS,$permissions).'<button>Save permissions</button></form><form method="post" action="/admin/roles/'.View::escape($name).'/delete">'.$this->csrf($request).'<button>Delete role</button></form></article>';
+                $html.='<form method="post" action="/admin/roles">'.$this->csrf($request).$this->field('name','Role name',$name).$this->checks('permissions',AdminRepository::PERMISSIONS,$permissions).'<button>Save permissions</button></form><form method="post" data-confirm="Delete this role? This action cannot be undone." action="/admin/roles/'.View::escape($name).'/delete">'.$this->csrf($request).'<button>Delete role</button></form></article>';
             }
             $html.='<h2>Create role</h2><form method="post" action="/admin/roles">'.$this->csrf($request).$this->field('name','Role name').$this->checks('permissions',AdminRepository::PERMISSIONS,[]).'<button>Create role</button></form>';
             return $this->page($request,'Roles',$html);
@@ -475,6 +488,7 @@ class AdminPanel
             $this->allow($request,'admin.audit.read');$page=$this->data->events($request->attributes['query']??[]);
             if($this->api($request)){$data=$page['data'];unset($page['data']);return ApiResponse::data($data,200,$page);}
             $html='<div class="table-wrap"><table><thead><tr><th>Time ('.View::escape($this->data->settings()['timezone']).')</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead><tbody>';
+            if($page['data']===[]){$html.='<tr><td colspan="4" class="empty-state">No activity has been recorded yet.</td></tr>';}
             foreach($page['data'] as $row){$html.='<tr><td>'.View::escape($this->eventTime((int)$row['created'])).'</td><td>'.View::escape($row['actor']).'</td><td>'.View::escape($row['action']).'</td><td>'.View::escape($row['target']).'</td></tr>';}
             return $this->page($request,'Audit log',$html.'</tbody></table></div>'.$this->pagination('/admin/audit',$page,[]));
         });
@@ -483,7 +497,11 @@ class AdminPanel
     private function pagination(string $path,array $page,array $query): string
     {
         $html='<nav aria-label="Pagination"><p>Page '.View::escape($page['page']).' of '.View::escape($page['last_page']).'; '.View::escape($page['total']).' records</p>';
-        foreach([-1=>'Previous',1=>'Next'] as $step=>$label){$next=$page['page']+$step;if($next<1||$next>$page['last_page']){continue;}$html.='<a href="'.View::escape($path.'?'.http_build_query([...$query,'page'=>$next])).'">'.$label.'</a> ';}
+        foreach([-1=>'Previous',1=>'Next'] as $step=>$label){
+            $next=$page['page']+$step;
+            if($next<1||$next>$page['last_page']){$html.='<span class="page-disabled" aria-disabled="true">'.$label.'</span>';continue;}
+            $html.='<a href="'.View::escape($path.'?'.http_build_query([...$query,'page'=>$next])).'">'.$label.'</a> ';
+        }
         return $html.'</nav>';
     }
 

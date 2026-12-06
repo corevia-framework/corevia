@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace Corevia\Persistence;
 use Corevia\Core\{JobClaim,SupervisedQueue};
 /** Shared SQL leases/queue. Automatic retries require idempotent handlers. */
-final readonly class SqlCoordinator implements SupervisedQueue
+final readonly class SqlCoordinator implements SupervisedQueue, \Corevia\Core\FailureReportingQueue
 {
     public function __construct(private SqlConnection $db,private string $prefix='cv_work',private int $attempts=6,private int $ttl=86400)
     {
@@ -50,13 +50,13 @@ final readonly class SqlCoordinator implements SupervisedQueue
     public function inspect(string $status='dead',int $limit=50):array
     {
         $this->available();if(!in_array($status,['pending','running','done','dead','cancelling','cancelled'],true)||$limit<1||$limit>100){throw new \InvalidArgumentException('Invalid job inspection.');}
-        return $this->db->select('SELECT id,task,status,ready,expires,lease,attempt FROM '.$this->table('jobs').' WHERE status=:status ORDER BY ready,id LIMIT '.$limit,['status'=>$status]);
+        return array_map($this->safeInspection(...),$this->db->select('SELECT id,task,status,ready,expires,lease,attempt,result AS failure_record FROM '.$this->table('jobs').' WHERE status=:status ORDER BY ready,id LIMIT '.$limit,['status'=>$status]));
     }
     /** Explicit operator action; same job/effect ID, bounded lifetime, dead jobs only. */
     public function retryDead(string $id,int $now):bool
     {
         if(!preg_match('/^[a-f0-9]{32}$/D',$id)){throw new \InvalidArgumentException('Invalid job identifier.');}
-        return $this->locked(fn():bool=>$this->db->execute('UPDATE '.$this->table('jobs').' SET status=:next,ready=:ready,attempt=0,lease=0,owner=:empty WHERE id=:id AND status=:dead AND expires>:now',['next'=>'pending','ready'=>$now,'empty'=>'','id'=>$id,'dead'=>'dead','now'=>$now])->rowCount()===1);
+        return $this->locked(fn():bool=>$this->db->execute('UPDATE '.$this->table('jobs').' SET status=:next,result=NULL,ready=:ready,attempt=0,lease=0,owner=:empty WHERE id=:id AND status=:dead AND expires>:now',['next'=>'pending','ready'=>$now,'empty'=>'','id'=>$id,'dead'=>'dead','now'=>$now])->rowCount()===1);
     }
     public function claim(int $now,int $seconds=60):?JobClaim
     {
@@ -78,7 +78,29 @@ final readonly class SqlCoordinator implements SupervisedQueue
         });
     }
     public function complete(JobClaim $claim,array $result,int $now):bool{$json=$this->json($result);return $this->locked(fn():bool=>$this->db->execute('UPDATE '.$this->table('jobs').' SET status=:done,result=:result,owner=:empty,lease=0 WHERE id=:id AND owner=:owner AND status=:running AND lease>:now AND expires>:expiry',['done'=>'done','result'=>$json,'empty'=>'','id'=>$claim->id,'owner'=>$claim->token(),'running'=>'running','now'=>$now,'expiry'=>$now])->rowCount()===1);}
-    public function fail(JobClaim $claim,int $now,bool $permanent=false):bool{return $this->locked(fn():bool=>$this->db->execute('UPDATE '.$this->table('jobs').' SET status=:next,ready=:ready,owner=:empty,lease=0 WHERE id=:id AND owner=:owner AND status=:running AND lease>:now AND expires>:expiry',['next'=>$permanent||$claim->attempt>=$this->attempts?'dead':'pending','ready'=>$now+min(3600,5*(2**($claim->attempt-1))),'empty'=>'','id'=>$claim->id,'owner'=>$claim->token(),'running'=>'running','now'=>$now,'expiry'=>$now])->rowCount()===1);}
+    public function fail(JobClaim $claim,int $now,bool $permanent=false):bool{return $this->failTransition($claim,$now,$permanent,null);}
+    public function failWithDiagnostic(JobClaim $claim,int $now,?\Throwable $error,bool $permanent=false):bool
+    {
+        $failure=['format'=>1,'code'=>$error===null?'UNKNOWN_TASK':'HANDLER_EXCEPTION','type'=>$error===null?null:\Corevia\Core\ExceptionIdentity::name($error),'attempt'=>$claim->attempt,'at'=>$now];
+        return $this->failTransition($claim,$now,$permanent,$this->json(['corevia_failure'=>$failure]));
+    }
+    private function failTransition(JobClaim $claim,int $now,bool $permanent,?string $diagnostic):bool
+    {
+        return $this->locked(fn():bool=>$this->db->execute('UPDATE '.$this->table('jobs').' SET status=:next,result=:result,ready=:ready,owner=:empty,lease=0 WHERE id=:id AND owner=:owner AND status=:running AND lease>:now AND expires>:expiry',
+            ['next'=>$permanent||$claim->attempt>=$this->attempts?'dead':'pending','result'=>$diagnostic,'ready'=>$now+min(3600,5*(2**($claim->attempt-1))),'empty'=>'','id'=>$claim->id,'owner'=>$claim->token(),'running'=>'running','now'=>$now,'expiry'=>$now])->rowCount()===1);
+    }
+    private function safeInspection(array $row):array
+    {
+        $raw=$row['failure_record']??null;unset($row['failure_record']);
+        if(!is_string($raw)||strlen($raw)>1024||!in_array($row['status'],['pending','running','dead'],true)){return $row;}
+        $failure=json_decode($raw,true,8)['corevia_failure']??null;
+        if(is_array($failure)&&count($failure)===5&&array_diff(array_keys($failure),['format','code','type','attempt','at'])===[]&&($failure['format']??null)===1
+            &&in_array($failure['code']??null,['UNKNOWN_TASK','HANDLER_EXCEPTION'],true)
+            &&is_int($failure['attempt']??null)&&$failure['attempt']>0&&$failure['attempt']<=10
+            &&is_int($failure['at']??null)&&$failure['at']>=0
+            &&(($failure['type']??null)===null||is_string($failure['type'])&&strlen($failure['type'])<=191&&preg_match('/^[A-Za-z_][A-Za-z0-9_\\\\]*$/D',$failure['type']))){$row['failure']=$failure;}
+        return $row;
+    }
     public function status():array{$this->available();$result=['pending'=>0,'running'=>0,'done'=>0,'dead'=>0];foreach($this->db->select('SELECT status,COUNT(*) AS count FROM '.$this->table('jobs').' GROUP BY status') as $row){$result[$row['status']]=(int)$row['count'];}return $result;}
     private function jobId(string $id):void{if(!preg_match('/^[a-f0-9]{32}$/D',$id)){throw new \InvalidArgumentException('Invalid job identifier.');}}
 
@@ -86,7 +108,7 @@ final readonly class SqlCoordinator implements SupervisedQueue
     public function describe(string $id):?array
     {
         $this->jobId($id);$this->available();
-        return $this->db->select('SELECT id,task,status,ready,expires,lease,attempt FROM '.$this->table('jobs').' WHERE id=?',[$id])[0]??null;
+        $row=$this->db->select('SELECT id,task,status,ready,expires,lease,attempt,result AS failure_record FROM '.$this->table('jobs').' WHERE id=?',[$id])[0]??null;return $row===null?null:$this->safeInspection($row);
     }
 
     /** Serialized against claim/complete/fail. A request does not interrupt native code. */

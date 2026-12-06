@@ -13,19 +13,15 @@ final readonly class AuthService
     private bool $secure;
     public function __construct(private AuthStore $store,string $url='http://localhost:8081',public bool $registration=true,private int $ttl=28800,?callable $clock=null,private ?MfaService $mfa=null,private int $rememberTtl=2592000)
     {
-        $this->origin=self::origin($url)??throw new \InvalidArgumentException('APP_URL must be an HTTP(S) origin without credentials, query or fragment.');
-        $parts=parse_url($url);if(!in_array($parts['path']??'',['','/'],true)){throw new \InvalidArgumentException('APP_URL must not contain a path.');}
+        $this->origin=\Corevia\Http\WebOrigin::canonical($url);
         $this->secure=str_starts_with($this->origin,'https://');$this->cookieName=$this->secure?'__Host-corevia_auth':'corevia_auth';
-        if(getenv('APP_ENV')==='production' && !$this->secure){throw new \LogicException('Production auth requires an HTTPS APP_URL.');}
+        if(strtolower(getenv('APP_ENV')?:'development')==='production' && !$this->secure){throw new \LogicException('Production auth requires an HTTPS APP_URL.');}
         if($ttl<60 || $ttl>86400){throw new \InvalidArgumentException('Session lifetime must be 60..86400 seconds.');}$this->clock=\Closure::fromCallable($clock??'time');
         if($rememberTtl<60 || $rememberTtl>2592000){throw new \InvalidArgumentException('Remembered sessions must expire within 30 days.');}
     }
-    private static function origin(string $url):?string
+    private static function origin(string $url,bool $allowPath=false):?string
     {
-        if(str_contains($url,'\\')||preg_match('/[\x00-\x20\x7f]/',$url)){return null;}
-        $parts=parse_url($url);if($parts===false || !in_array(strtolower($parts['scheme']??''),['http','https'],true) || empty($parts['host']) || isset($parts['user'],$parts['pass']) || isset($parts['user']) || isset($parts['query']) || isset($parts['fragment'])){return null;}
-        $scheme=strtolower($parts['scheme']);$port=$parts['port']??($scheme==='https'?443:80);
-        return $scheme.'://'.strtolower($parts['host']).(($scheme==='https' && $port===443)||($scheme==='http' && $port===80)?'':':'.$port);
+        return \Corevia\Http\WebOrigin::parse($url,$allowPath);
     }
     private static function user(array $user):array{return ['id'=>$user['id'],'name'=>$user['name'],'email'=>$user['email']];}
     public function cookie(string $value,int $age):string{return $this->cookieName.'='.$value.'; Path=/; Max-Age='.$age.'; HttpOnly; SameSite=Lax'.($this->secure?'; Secure':'');}
@@ -53,7 +49,7 @@ final readonly class AuthService
     public function verify(Request $request,AuthContext $context):void
     {
         $origin=$request->header('origin');$referer=$request->header('referer');
-        if(($origin!=='' && self::origin($origin)!==$this->origin) || ($origin==='' && $referer!=='' && self::origin($referer)!==$this->origin)){throw new AuthFailure('CSRF','Reload the page and try again.',419);}
+        if(($origin!=='' && self::origin($origin)!==$this->origin) || ($origin==='' && $referer!=='' && self::origin($referer,true)!==$this->origin)){throw new AuthFailure('CSRF','This address does not match the configured application URL. Open the correct sign-in address, or ask the administrator to check the URL configuration.',419);}
         $csrf=$request->header('x-csrf-token');
         if($csrf===''){ $input=$request->input(); $csrf=$input['_token']??null; }
         if(!is_string($csrf) || !hash_equals($context->csrf,$csrf)){throw new AuthFailure('CSRF','Reload the page and try again.',419);}

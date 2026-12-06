@@ -80,7 +80,7 @@ final class FlowEngine
                     $run['timeline'][]=['type'=>$control['kind'],'step'=>$index,'target'=>$target,'at'=>gmdate('c')];
                     $this->store->save($run);continue;
                 }catch(\Throwable $exception){
-                    $this->logger->log('error','Flow control failed',['run_id'=>$run['run_id'],'exception'=>$exception::class]);
+                    $this->logger->log('error','Flow control failed',['run_id'=>$run['run_id'],'exception'=>ExceptionIdentity::name($exception)]);
                     $run['status']='failed';$run['error']=['code'=>'CONDITION_EXCEPTION','message'=>'Flow condition failed.','retryable'=>false];
                     $run['steps'][$index]=['action'=>$step->action,'status'=>'failed','critical'=>true,'attempts'=>0,'duration_ms'=>(hrtime(true)-$started)/1e6,'error'=>$run['error']];
                     $run['next_step']=$index+1;break;
@@ -98,7 +98,7 @@ final class FlowEngine
             try {
                 $shouldRun = $step->condition === null || ($step->condition)($state);
             } catch (\Throwable $exception) {
-                $this->logger->log('error', 'Flow condition failed', ['run_id' => $run['run_id'], 'trace_id' => $run['trace_id'], 'exception' => $exception::class]);
+                $this->logger->log('error', 'Flow condition failed', ['run_id' => $run['run_id'], 'trace_id' => $run['trace_id'], 'exception' => ExceptionIdentity::name($exception)]);
                 $run['status'] = 'failed';
                 $run['error'] = ['code' => 'CONDITION_EXCEPTION', 'message' => 'Flow condition failed.', 'retryable' => false];
                 break;

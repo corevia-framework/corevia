@@ -22,7 +22,7 @@ final readonly class Request
         foreach (getallheaders() as $key => $value) {
             $headers[strtolower($key)] = $value;
         }
-        $scheme=(!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off') || getenv('APP_HTTPS')==='true'?'https':'http';
+        $context=TrustedProxy::context($_SERVER,$headers);
         $uploads=[];
         if(str_starts_with(strtolower($headers['content-type']??''),'multipart/form-data')){
             foreach($_FILES as $key=>$record){
@@ -30,7 +30,7 @@ final readonly class Request
                 $uploads[$key]=new UploadedFile($record['tmp_name'],$record['error'],$record['size']);
             }
         }
-        return new self($_SERVER['REQUEST_METHOD'], parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/', $headers, $body, attributes:['scheme'=>$scheme,'client_ip'=>$_SERVER['REMOTE_ADDR']??'','query'=>$_GET,'form'=>$_POST,'uploads'=>$uploads]);
+        return new self($_SERVER['REQUEST_METHOD'], parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/', $headers, $body, attributes:[...$context,'query'=>$_GET,'form'=>$_POST,'uploads'=>$uploads]);
     }
 
     public function header(string $name, string $default = ''): string

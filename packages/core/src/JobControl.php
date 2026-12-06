@@ -23,7 +23,7 @@ final readonly class JobControl
     {
         if(!$this->queue instanceof SupervisedQueue){return;}
         $status=$this->queue->claimState($this->claim,$now);
-        if($status==='cancelling'&&$this->queue->cancelClaim($this->claim,$now)){throw new JobCancelled('Job cancellation acknowledged.');}
+        if($status==='cancelling'&&$this->queue->cancelClaim($this->claim,$now)){throw JobCancelled::afterAcknowledgement();}
         if($status!=='running'){throw new JobLeaseLost('Job lease is no longer current.');}
     }
 

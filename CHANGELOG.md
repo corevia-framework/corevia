@@ -1,6 +1,20 @@
 # Changelog
 
-## 4.0.2 - Unreleased
+## 4.0.3 - Unreleased
+
+- Fix CV-402-001 for local admin authentication: derive and export the child APP_URL from validated serve bind arguments when unset, retain explicit public origins, validate origin syntax and production HTTPS, add read-only doctor diagnostics, and return the correct admin sign-in link after CSRF failures.
+- Add opt-in trusted proxy IP/CIDR request context, bounded right-to-left forwarded client parsing and fail-closed debug privacy. Host and forwarded host never select authentication authority; CSRF and host-only Secure/HttpOnly/SameSite cookies remain enforced.
+- Add admin:user:create/list/status/reset-password/unlock using existing identities, roles and metadata. Support hidden terminal input or bounded private JSON stdin/files; prevent duplicates, preserve MFA, revoke sessions on recovery and clear only the recovered account's email login throttle.
+- Refine the existing Bootstrap/Tailwind admin with keyboard-aware mobile navigation, native destructive confirmations, empty states, validation copy and disabled pagination. Preserve all ten presets, custom colors, layouts and application-owned views.
+- Populate ordinary route handler metadata and resolve lazy generated names without inheriting an unrelated route group's context. Preserve controller construction timing and duplicate route protections.
+- Fix scaffold JSON preflight snapshot reuse so externally created application files are rejected rather than adopted and overwritten.
+- Separate in-memory workflow idempotency tuples, sanitize anonymous exception identities in flow/module logs, and make direct JobCancelled exceptions agree with persisted job state.
+- Sanitize lifecycle/event exception identities and anonymous event labels; keep sample public health responses free of arbitrary module exception messages while retaining trusted operator diagnostics.
+- Add optional fenced SQL job failure diagnostics without schema changes or a WorkQueue interface change. Persist safe codes/type/attempt/time, excluding exception messages, payloads and owners; clear diagnostics on explicit retry.
+- Add immutable v4.0.2 source upgrade baselines and installed-admin/custom-view preservation coverage. Read package and Composer fixture versions from the central PHP version source; preserve independent SDK and protocol versions.
+- Add focused PHP, real CLI/HTTP and browser regressions, integrate them into local acceptance and prepared PHP 8.2/8.3/8.4 CI, and document configuration, secure operator commands and non-destructive upgrades.
+
+## 4.0.2 - 29 November 2026
 
 - Keep request Content-Length validation compatible with minimal PHP installations by removing the optional ctype dependency. Add extension-disabled request and root/split HTTP regressions, retaining malformed/oversized request rejection.
 

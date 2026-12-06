@@ -45,7 +45,7 @@ final class ScaffoldPlan
             }
         }
         $path = ApplicationFiles::path($this->basePath, $relative);
-        $this->expected[$relative] ??= is_file($path) ? file_get_contents($path) : null;
+        if(!array_key_exists($relative,$this->expected)){$this->expected[$relative]=is_file($path)?file_get_contents($path):null;}
         $this->files[$relative] = json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
     }
 

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 
+from release_version import framework_version
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -82,6 +83,7 @@ def main():
         ('python-sdk', [sys.executable, '-m', 'unittest', 'discover', '-s', 'sdk/python/tests'], {'PYTHONPATH': 'sdk/python'}),
     ]
     checks.extend([
+        ('v403-regressions', [sys.executable, 'tests/v403/regressions.py'], {}),
         ('v402-errors', [sys.executable, 'tests/v402/error-pages.py'], {}),
         ('v402-p0', [sys.executable, 'tests/v402/p0.py'], {}),
         ('v402-mvc', [sys.executable, 'tests/v402/mvc.py'], {}),
@@ -109,7 +111,7 @@ def main():
         browser_app = browser_package / 'application'
         checks.extend([
             ('workspace-package', [sys.executable, 'tools/v4-package.py', '--output=' + str(browser_package)], {}),
-            ('workspace-install', composer_command + ['--working-dir=' + str(browser_app), 'install', '--no-interaction', '--no-scripts', '--no-plugins'], {'COMPOSER_ROOT_VERSION': '4.0.2'}),
+            ('workspace-install', composer_command + ['--working-dir=' + str(browser_app), 'install', '--no-interaction', '--no-scripts', '--no-plugins'], {'COMPOSER_ROOT_VERSION': framework_version()}),
             ('workspace-browser', ['node', 'tests/v4/workspace-browser.mjs', str(browser_app)], {}),
         ])
     if args.services:

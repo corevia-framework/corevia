@@ -10,7 +10,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 GIT = ['git', '-c', 'safe.directory=' + ROOT.as_posix()]
 RUNTIME_NAME = 'corevia-framework/runtime'
-VERSION = '4.0.2'
+import runpy
+framework_version = runpy.run_path(str(Path(__file__).with_name('release_version.py')))['framework_version']
+VERSION = framework_version()
 
 
 def canonical(value):
@@ -62,6 +64,8 @@ def indexed_sources():
 
 def assemble():
     source = indexed_sources()
+    if framework_version(source['packages/core/src/Version.php']) != VERSION:
+        raise ValueError('Stage the central framework version before building.')
     manifest = json.loads(source['composer.json'])
     prefixes = {key: value for key, value in manifest['autoload']['psr-4'].items() if key != 'App\\'}
     runtime = {name: data for name, data in source.items()
@@ -104,7 +108,7 @@ def assemble():
         'packages': {name: hashlib.sha256(data).hexdigest() for name, data in legacy.items() if name.startswith('packages/')}})
     compatibility = json.loads(runtime['v3-compatibility.json'])
     compatibility['source_baselines'] = {}
-    for version in ['4.0.0', '4.0.1']:
+    for version in ['4.0.0', '4.0.1', '4.0.2']:
         commit = subprocess.check_output(GIT + ['rev-parse', 'refs/tags/v' + version + '^{}'], cwd=ROOT, text=True).strip()
         raw = subprocess.check_output(GIT + ['archive', '--format=zip', commit, 'packages', 'autoload.php'], cwd=ROOT)
         with zipfile.ZipFile(io.BytesIO(raw)) as incoming:

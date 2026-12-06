@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import secrets
 from pathlib import Path
 import runpy
 import subprocess
@@ -16,7 +17,7 @@ def digest(root):
     return {p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
             for p in root.rglob('*') if p.is_file()}
 
-for version in ['4.0.0','4.0.1']:
+for version in ['4.0.0','4.0.1','4.0.2']:
     legacy = base / ('legacy-' + version)
     archive = base / ('legacy-' + version + '.zip')
     run(['git','-c','safe.directory=' + ROOT.as_posix(),'archive','--format=zip','--output=' + str(archive),'v' + version])
@@ -34,6 +35,16 @@ for version in ['4.0.0','4.0.1']:
         'up':{'sqlite':['CREATE TABLE baseline_records (id INTEGER PRIMARY KEY, label TEXT NOT NULL)']},
         'down':{'sqlite':['DROP TABLE baseline_records']}}), encoding='utf-8')
     run([php,'corevia','migration:up','--connection=sqlite'],legacy)
+    if version=='4.0.2':
+        private=legacy/'storage/admin-private.json'
+        private.write_text(json.dumps({'name':'Retained administrator','email':'kept@example.test','password':secrets.token_urlsafe(28)}),encoding='utf-8')
+        private.chmod(0o600)
+        installed=json.loads(run([php,'corevia','admin:install','--credentials-file='+str(private)],legacy))
+        assert installed['installed']
+        private.unlink()
+        custom=legacy/'resources/views/admin/page.php'
+        custom.write_bytes(custom.read_bytes()+b'\n<!-- Application-owned admin layout retained. -->\n')
+
     checkout = json.loads(run([php,'corevia','flow:run','checkout','--input=examples/checkout.json','--key=baseline-'+version],legacy))
     run_id = checkout['run_id']
     original = digest(legacy)
@@ -42,6 +53,12 @@ for version in ['4.0.0','4.0.1']:
                               '--output='+str(replacement),'--runtime-path='+str(runtime),'--offline']))
     assert receipt['staged'] and receipt['legacy_version']==version
     assert digest(legacy)==original
+    if version=='4.0.2':
+        for name in ['config/scaffolds.json','storage/admin-installation.json','resources/views/admin/page.php']:
+            assert (legacy/name).read_bytes()==(replacement/name).read_bytes(),name
+        account=json.loads(run([php,'corevia','admin:user:status','--email=kept@example.test'],replacement))
+        assert account['name']=='Retained administrator' and account['roles']==['superadmin'] and account['active']
+
     for name in ['resources/views/customer.php','app/Http/HomeController.php','storage/private-fixture.json','.env']:
         assert (legacy/name).read_bytes()==(replacement/name).read_bytes()
     state = json.loads(run([php,'corevia','flow:show',run_id],replacement))
@@ -61,7 +78,7 @@ for version in ['4.0.0','4.0.1']:
     assert not refused.exists()
     print('PASS actual V'+version+' edited-app upgrade, persisted flow/idempotency/migrations, rollback and fork refusal')
 
-print(json.dumps({'passed':True,'historical_versions':['4.0.0','4.0.1'],'artifacts':str(base)}))
+print(json.dumps({'passed':True,'historical_versions':['4.0.0','4.0.1','4.0.2'],'artifacts':str(base)}))
 
 from support import cleanup
 print(json.dumps({'fixtures_removed': cleanup(ROOT, base)}))

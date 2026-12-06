@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/brand/corevia-logo.png" width="180" alt="Corevia logo"></p>
 
-# Corevia 4.0.2
+# Corevia 4.0.3
 
 A modular PHP 8.2+ framework for web applications, APIs, durable workflows, multi-tenant services and optional Python/AI and mobile integrations. Start without a database, Node.js, Python, Redis or Docker; enable only the capabilities your application needs.
 
@@ -10,7 +10,16 @@ V4 adds application composition, staged upgrades, migrations and testing helpers
 
 The PHP core has no third-party runtime dependencies. CVP/1 and CVP/2 remain supported. V3 API compatibility and saved-state upgrade fixtures are retained; older tags remain available.
 
-## New in v4.0.2
+## v4.0.3 stabilization candidate
+
+This local candidate fixes development admin login origin mismatches (CV-402-001),
+adds private administrator management/recovery CLI commands, refines the existing
+admin UI, and fixes confirmed route, generator and worker reliability defects.
+See the [implementation report](docs/v4.0.3/REPORT.md), [configuration and CLI guide](docs/v4.0.3/README.md),
+[upgrade instructions](docs/v4.0.3/UPGRADE.md) and [proposed release notes](docs/v4.0.3/RELEASE_NOTES.md).
+Publication and CI on the eventual release commit require separate approval.
+
+## Features introduced in v4.0.2
 
 Build application-owned MVC components individually or generate a complete resource:
 
@@ -51,9 +60,9 @@ php corevia route:list
 php corevia serve
 ```
 
-The v4.0.2 candidate is local until maintainer approval. The command above resolves the latest published stable tag, not this unpublished candidate. Composer infers versions from Git tags. No custom repository is needed for public releases.
+The v4.0.3 candidate is local until maintainer approval. The command above resolves the latest published stable tag, not this unpublished candidate. Composer infers versions from Git tags. No custom repository is needed for public releases.
 
-Download the [V4.0.2 source ZIP](https://github.com/corevia-framework/corevia/archive/refs/tags/v4.0.2.zip) after release publication, extract it, and open a terminal in the extracted project directory. Or clone the release:
+For the currently published stable source, download the [V4.0.2 source ZIP](https://github.com/corevia-framework/corevia/archive/refs/tags/v4.0.2.zip), extract it, and open a terminal in the extracted project directory. Or clone the release:
 
 ```sh
 git clone --branch v4.0.2 https://github.com/corevia-framework/corevia.git myapp
@@ -285,4 +294,4 @@ Generators refuse existing files and require PascalCase names. Generated actions
 
 MIT licensed. Contributions should preserve package boundaries, restrictive defaults and cross-language tests.
 
-Read the historical [V3 foundation guide](docs/v3/foundations.md), [architecture checks](docs/v3/architecture.md), [production acceptance](docs/v3/production-readiness.md) and [progress record](docs/v3/progress.md). The current PHP framework version is 4.0.1; unchanged JS, Python and Dart SDK metadata remains 4.0.0. Protocol versions remain CVP/1 and CVP/2. Package-registry publication is separate from GitHub source publication.
+Read the historical [V3 foundation guide](docs/v3/foundations.md), [architecture checks](docs/v3/architecture.md), [production acceptance](docs/v3/production-readiness.md) and [progress record](docs/v3/progress.md). The current PHP framework candidate is 4.0.3; unchanged JS, Python and Dart SDK metadata remains 4.0.0. Protocol versions remain CVP/1 and CVP/2. Package-registry publication is separate from GitHub source publication.

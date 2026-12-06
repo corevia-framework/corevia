@@ -113,9 +113,10 @@ final class AdminInstaller
             AdminConnections::refuseExisting(AdminConnections::open($this->basePath,$definition));
             if(!is_file($this->basePath.'/config/auth.php')){AdminConnections::refuseExisting(AdminConnections::open($this->basePath,$definition,true),true);}
         }
+        $loginOrigin=null;
         $receipt=['format'=>1,'stage'=>'prepared','files'=>$previous['files']??[],'configuration'=>['stack'=>$stack,...$selection]];
         try {
-        $result=$generator->finish(false,function()use($credentials,$definition,$appearance,&$receipt,$plan):void{
+        $result=$generator->finish(false,function()use($credentials,$definition,$appearance,&$receipt,$plan,&$loginOrigin):void{
             foreach($plan->apply(true)['files'] as $file){
                 if($file!=='config/scaffolds.json'){$receipt['files'][$file]=hash_file('sha256',ApplicationFiles::path($this->basePath,$file,true));}
             }
@@ -135,7 +136,7 @@ final class AdminInstaller
             try {
                 $routes=$runtime['router']->routes();
                 if(!in_array('/admin/login',array_column($routes,'path'),true)){throw new \LogicException('Admin routes did not boot in the selected profile.');}
-                $app=$runtime['app'];$store=$app->container->get(IdentityStore::class);
+                $app=$runtime['app'];$loginOrigin=$app->container->get(AuthService::class)->origin;$store=$app->container->get(IdentityStore::class);
                 if(!$store instanceof \Corevia\Auth\IdentityDirectory){throw new \LogicException('The existing identity adapter must implement IdentityDirectory before admin installation.');}
                 $data=$app->container->get(AdminRepository::class);
                 if($store instanceof SqlAuthStore){$store->migrate();}
@@ -163,7 +164,7 @@ final class AdminInstaller
             }
             throw new \RuntimeException('Admin installation stopped at stage '.$stage.'. Owned source changes were rolled back where unchanged. Private database/identity state is retained; inspect admin:status and resume with verified credentials.'.$reason,0,$error);
         }
-        return [...$result,'installed'=>true,'stage'=>'complete','login_path'=>'/admin/login','login_url'=>rtrim(getenv('APP_URL')?:'http://localhost:8081','/').'/admin/login',
+        return [...$result,'installed'=>true,'stage'=>'complete','login_path'=>'/admin/login','login_url'=>$loginOrigin.'/admin/login',
             'stack'=>$stack,'metadata_driver'=>$selection['metadata_driver'],'credentials_in_output'=>false,'schema_applied'=>true,'existing_auth_preserved'=>is_file($this->basePath.'/config/auth.php')];
     }
 
@@ -177,37 +178,7 @@ final class AdminInstaller
 
     private function credentials(array $options): array
     {
-        if(isset($options['credentials-file'],$options['credentials-stdin'])){throw new \InvalidArgumentException('Choose one private credential input.');}
-        if(isset($options['credentials-file'])){
-            $path=$options['credentials-file'];
-            if(!is_file($path)||is_link($path)||filesize($path)>8192||!is_readable($path)){throw new \InvalidArgumentException('Use a readable, regular private JSON credential file <=8KiB.');}
-            if(PHP_OS_FAMILY!=='Windows'&&(fileperms($path)&0077)!==0){throw new \InvalidArgumentException('Credential file permissions must be 600 (or stricter).');}
-            $input=json_decode((string)file_get_contents($path),true,8,JSON_THROW_ON_ERROR);
-        }elseif(isset($options['credentials-stdin'])){
-            $wire=fgets(STDIN,8193);if($wire===false||strlen($wire)>8192){throw new \InvalidArgumentException('Provide one bounded JSON credential object on standard input.');}
-            $input=json_decode($wire,true,8,JSON_THROW_ON_ERROR);
-        }else{
-            if(!function_exists('stream_isatty')||!stream_isatty(STDIN)){throw new \InvalidArgumentException('Use --credentials-stdin or --credentials-file with private JSON {name,email,password}; never pass passwords as CLI arguments.');}
-            fwrite(STDOUT,"Administrator name: ");$name=trim((string)fgets(STDIN,321));
-            fwrite(STDOUT,"Administrator email: ");$email=trim((string)fgets(STDIN,256));
-            fwrite(STDOUT,"Administrator password (hidden): ");
-            if(PHP_OS_FAMILY==='Windows'){
-                if(!function_exists('proc_open')){throw new \LogicException('Secure terminal input requires proc_open; use private stdin or file input.');}
-                // ReadKey(true) suppresses echo; the password travels only through this private pipe.
-                $script='$ErrorActionPreference="Stop"; [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false); $b=New-Object Text.StringBuilder; while($true){$k=[Console]::ReadKey($true); if($k.Key -eq "Enter"){break}; if($k.Key -eq "Backspace"){if($b.Length -gt 0){[void]$b.Remove($b.Length-1,1)}} elseif(-not [char]::IsControl($k.KeyChar)){[void]$b.Append($k.KeyChar)}; if($b.Length -gt 72){throw "Password exceeds the supported bound."}}; [Console]::Out.Write($b.ToString())';
-                $pipes=[];$process=proc_open(['powershell.exe','-NoProfile','-NonInteractive','-Command',$script],[0=>STDIN,1=>['pipe','w'],2=>STDERR],$pipes);
-                if(!is_resource($process)){throw new \LogicException('Secure terminal input unavailable; use private stdin or file input.');}
-                $password=stream_get_contents($pipes[1],257);fclose($pipes[1]);$exit=proc_close($process);fwrite(STDOUT,"\n");
-                if($exit!==0||!is_string($password)||strlen($password)>256){throw new \LogicException('Secure terminal input failed; use private stdin or file input.');}
-            }else{
-                if(!function_exists('exec')){throw new \LogicException('Secure terminal input requires terminal control; use private stdin or file input.');}
-                $before=[];$code=0;exec('stty -g',$before,$code);if($code!==0||!isset($before[0])){throw new \LogicException('Secure terminal input unavailable; use private stdin or file input.');}
-                exec('stty -echo');
-                try{$password=rtrim((string)fgets(STDIN,256),"\r\n");}
-                finally{exec('stty '.escapeshellarg($before[0]));fwrite(STDOUT,"\n");}
-            }
-            $input=compact('name','email','password');
-        }
+        $input=PrivateInput::read($options,['name'=>'Administrator name','email'=>'Administrator email','password'=>'Administrator password']);
         if(!is_array($input)||array_diff(array_keys($input),['name','email','password'])
             ||!is_string($input['name']??null)||preg_match('//u',$input['name'])!==1||trim($input['name'])===''||strlen($input['name'])>320||preg_match('/[\x00-\x1f\x7f]/',$input['name'])
             ||!is_string($input['email']??null)||strlen($input['email'])>254||!filter_var($input['email'],FILTER_VALIDATE_EMAIL)){

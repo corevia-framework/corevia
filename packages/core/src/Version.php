@@ -4,5 +4,5 @@ namespace Corevia\Core;
 
 final class Version
 {
-    public const VERSION = '4.0.2';
+    public const VERSION = '4.0.3';
 }

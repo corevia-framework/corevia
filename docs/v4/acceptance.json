@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "target": "4.0.2",
+  "target": "4.0.3",
   "reviews": {
     "scope_review": true,
     "security_boundary_review": true,
@@ -48,7 +48,8 @@
     "v402-queue",
     "v402-upgrades",
     "passkey-minimum",
-    "v402-errors"
+    "v402-errors",
+    "v403-regressions"
   ],
   "deferred_checks": {
     "shared_hosting": {
@@ -113,7 +114,7 @@
     },
     "packagist": {
       "status": "deferred",
-      "reason": "The existing corevia-framework/corevia project is registered. This local v4.0.2 candidate is not published; public resolution of v4.0.2 must be verified after an approved tag and Packagist refresh. SDK registry publication remains separate.",
+      "reason": "The existing corevia-framework/corevia project is registered. This local v4.0.3 candidate is not published; public resolution of v4.0.3 must be verified after an approved tag and Packagist refresh. SDK registry publication remains separate.",
       "guide": "docs/v4/optional-validation.md"
     },
     "collector_backend": {

@@ -4,6 +4,7 @@ Stage intended release files first: Git archives use the index, never local secr
 or application-owned untracked files. No commits, tags or network publication occur.
 """
 import argparse
+import runpy
 import hashlib
 import json
 import os
@@ -64,7 +65,7 @@ def main():
     manifest = json.loads((snapshot / 'composer.json').read_text(encoding='utf-8'))
     assert manifest['name'] == 'corevia-framework/corevia' and manifest['type'] == 'project'
     assert 'version' not in manifest, 'Stable versions must be inferred from release tags.'
-    version = '4.0.2'
+    version = runpy.run_path(str(ROOT/'tools/release_version.py'))['framework_version']((snapshot/'packages/core/src/Version.php').read_bytes())
     # Deliberately synthetic credentials/state; no real local secrets are read.
     forbidden = ['.env', '.env.production', 'auth.json', '.aws/credentials',
                  'storage/signing.secret', 'storage/cache.json', 'storage/runtime.log',
@@ -127,7 +128,7 @@ def main():
         probe.write_text("<?php\n$loader=require dirname(__DIR__).'/vendor/autoload.php';\n"
                          "$map=json_decode(file_get_contents(dirname(__DIR__).'/composer.json'),true)['autoload']['psr-4'];\n"
                          "foreach($map as $prefix=>$directory){if(!isset($loader->getPrefixesPsr4()[$prefix])){throw new RuntimeException($prefix);}}\n"
-                         "if(Corevia\\Core\\Version::VERSION!=='4.0.2'||!class_exists(App\\Http\\HomeController::class)){exit(1);}\n"
+                         "if(Corevia\\Core\\Version::VERSION!=="+repr(version)+"||!class_exists(App\\Http\\HomeController::class)){exit(1);}\n"
                          "echo 'PASS Composer autoload and application namespace';\n", encoding='utf-8')
         assert 'PASS' in run([php, str(probe)], project)
         for command in ['about', 'help', 'doctor', 'route:list', 'db:status']:

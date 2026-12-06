@@ -32,7 +32,7 @@ final class ErrorPage
         if(!in_array($environment,['development','local','testing','test'],true)){return false;}
         $flag=getenv('APP_DEBUG');
         $enabled=$flag===false?($config?->get('app.debug',false)===true):in_array(strtolower($flag),['true','1'],true);
-        return $enabled&&in_array($request->attributes['client_ip']??'', ['127.0.0.1','::1'],true);
+        return $enabled&&!($request->attributes['trusted_proxy']??false)&&in_array($request->attributes['peer_ip']??$request->attributes['client_ip']??'', ['127.0.0.1','::1'],true)&&in_array($request->attributes['client_ip']??'', ['127.0.0.1','::1'],true);
     }
 
     /** Minimal request metadata for failures before body parsing/application bootstrap. */
@@ -42,9 +42,11 @@ final class ErrorPage
         foreach(['HTTP_ACCEPT'=>'accept','CONTENT_TYPE'=>'content-type','HTTP_X_REQUESTED_WITH'=>'x-requested-with','HTTP_X_REQUEST_ID'=>'x-request-id'] as $key=>$name){
             if(is_string($_SERVER[$key]??null)){$headers[$name]=$_SERVER[$key];}
         }
+        try{$context=TrustedProxy::context($_SERVER,$headers);}
+        catch(\Throwable){$context=['peer_ip'=>$_SERVER['REMOTE_ADDR']??'','client_ip'=>'','trusted_proxy'=>true];}
         $uri=is_string($_SERVER['REQUEST_URI']??null)?$_SERVER['REQUEST_URI']:'/';
         return new Request(is_string($_SERVER['REQUEST_METHOD']??null)?$_SERVER['REQUEST_METHOD']:'GET',
-            parse_url($uri,PHP_URL_PATH)?:'/',$headers,attributes:['client_ip'=>$_SERVER['REMOTE_ADDR']??'']);
+            parse_url($uri,PHP_URL_PATH)?:'/',$headers,attributes:$context);
     }
 
     public static function reference(string $candidate=''): string

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Corevia\Auth;
 /** Shared identity invariants. Transaction callbacks must have no external side effects. */
-abstract readonly class AtomicAuthStore implements PasskeyStore, IdentityDirectory
+abstract readonly class AtomicAuthStore implements PasskeyStore, IdentityDirectory, LoginRecoveryStore
 {
     public function directory(int $page=1,int $perPage=20,string $search=''):array
     {
@@ -38,6 +38,11 @@ abstract readonly class AtomicAuthStore implements PasskeyStore, IdentityDirecto
     },$now);}
     public function session(string $digest,int $now):?array{return $this->transaction(static fn(array &$data):?array=>$data['sessions'][$digest]??null,$now);}
     public function deleteSession(string $digest):void{$this->transaction(static function(array &$data)use($digest):void{unset($data['sessions'][$digest]);});}
+    public function resetLoginAttempts(string $email):void
+    {
+        $email=IdentityRules::email($email);$key=hash('sha256','login|email|'.$email);
+        $this->transaction(static function(array &$data)use($key):void{unset($data['limits'][$key]);});
+    }
     public function consume(array $rules,int $now):bool{return $this->transaction(static function(array &$data)use($rules,$now):bool{
         foreach($rules as [$key,$limit,$window]){if(($data['limits'][$key]['count']??0)>=$limit){return false;}}
         if(count($data['limits'])+count($rules)>20000){return false;}

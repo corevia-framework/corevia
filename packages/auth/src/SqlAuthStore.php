@@ -4,7 +4,7 @@ namespace Corevia\Auth;
 use Corevia\Persistence\SqlConnection;
 
 /** Portable SQL auth; a transaction mutex serializes security-sensitive mutations. */
-final class SqlAuthStore implements PasskeyStore, IdentityDirectory
+final class SqlAuthStore implements PasskeyStore, IdentityDirectory, LoginRecoveryStore
 {
     private bool $inside=false;
     private ?\Fiber $owner=null;
@@ -78,6 +78,11 @@ final class SqlAuthStore implements PasskeyStore, IdentityDirectory
     },$now);}
     public function session(string $digest,int $now):?array{$this->available();$row=$this->db->select('SELECT user_id,csrf,user_version,expires FROM '.$this->table('sessions').' WHERE digest=:digest AND expires>:now',['digest'=>$digest,'now'=>$now])[0]??null;if($row!==null){$row['user_version']=(int)$row['user_version'];$row['expires']=(int)$row['expires'];}return $row;}
     public function deleteSession(string $digest):void{$this->available();$this->db->execute('DELETE FROM '.$this->table('sessions').' WHERE digest=:digest',['digest'=>$digest]);}
+    public function resetLoginAttempts(string $email):void
+    {
+        $email=IdentityRules::email($email);$key=hash('sha256','login|email|'.$email);
+        $this->locked(function()use($key):void{$this->db->execute('DELETE FROM '.$this->table('limits').' WHERE digest=?',[$key]);});
+    }
     public function consume(array $rules,int $now):bool{return $this->locked(function()use($rules,$now):bool{
         foreach($rules as [$key,$limit,$window]){$row=$this->db->select('SELECT attempts FROM '.$this->table('limits').' WHERE digest=:digest',['digest'=>$key])[0]??null;if($row!==null && (int)$row['attempts']>=$limit){return false;}}
         foreach($rules as [$key,$limit,$window]){$row=$this->db->select('SELECT attempts FROM '.$this->table('limits').' WHERE digest=:digest',['digest'=>$key])[0]??null;if($row===null){$this->db->execute('INSERT INTO '.$this->table('limits').' (digest,attempts,expires) VALUES (:digest,1,:expires)',['digest'=>$key,'expires'=>$now+$window]);}else{$this->db->execute('UPDATE '.$this->table('limits').' SET attempts=attempts+1 WHERE digest=:digest',['digest'=>$key]);}}return true;

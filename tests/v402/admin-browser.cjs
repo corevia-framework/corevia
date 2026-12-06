@@ -120,7 +120,7 @@ let activeBrowser;
   if (!logo.ok() || !String(logo.headers()['content-type']).startsWith('image/png') || !(await logo.body()).equals(image)) throw new Error('Validated logo round trip failed.');
   await page.locator('input[type=file][name=logo]').setInputFiles({ name: 'evil.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg onload="alert(1)"/>') });
   await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Upload logo', exact: true }).click()]);
-  if (!(await page.locator('[role=alert]').innerText()).includes('use_png_jpeg_webp')) throw new Error('Active-content upload was not rejected.');
+  if (!(await page.locator('[role=alert]').innerText()).includes('PNG, JPEG or WebP') || await page.locator('[data-error-code=use_png_jpeg_webp_max_32kib_1024px]').count()!==1) throw new Error('Active-content upload was not rejected.');
   const csrf = await page.locator('input[name=_token]').first().inputValue();
   const nested = await page.request.post(url + '/admin/settings/logo', { multipart: { _token: csrf, 'logo[]': { name: 'logo.png', mimeType: 'image/png', buffer: image } } });
   if (nested.status() !== 422) throw new Error('Nested multipart file field did not fail with validation.');

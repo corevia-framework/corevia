@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="<?= $e($settings['seo_description']) ?>">
 <title><?= $e($title) ?> | <?= $e($settings['app_name']) ?></title>
-<link rel="stylesheet" href="/admin/assets/admin.css"></head>
+<link rel="stylesheet" href="/admin/assets/admin.css"><script src="/admin/assets/admin.js" defer></script></head>
 <body class="admin-shell admin-layout-<?= $e($settings['layout']) ?>">
 <a class="skip" href="#content">Skip to content</a>
 <?php

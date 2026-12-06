@@ -45,6 +45,13 @@ final class Router
         };
         $validate=function(string $name,Route $route):void{foreach($this->routes as $existing){if($existing!==$route && $existing->routeName===$name){throw new \InvalidArgumentException('Duplicate route name.');}}};
         $route=new Route($method,$path,$closure,$validate,$this->namePrefix);$route->middlewares=$this->groupMiddleware;
+        if($handler instanceof \Closure){$route->handlerName='Closure';}
+        elseif(is_array($handler)){
+            $class=is_object($handler[0]??null)?get_class($handler[0]):($handler[0]??'Callable');
+            $route->handlerName=is_string($class)&&preg_match('/^[A-Za-z_][A-Za-z0-9_\\\\]*$/D',$class)?$class.'::'.($handler[1]??'__invoke'):'AnonymousController';
+        }elseif(is_string($handler)){$route->handlerName=$handler;}
+        else{$class=get_class($handler);$route->handlerName=str_contains($class,"\0")?'AnonymousCallable':$class.'::__invoke';}
+
         return $this->routes[]=$route;
     }
 
@@ -82,6 +89,7 @@ final class Router
     }
     public function url(string $name,array $parameters=[],array $query=[]): string
     {
+        if(!array_filter($this->routes,static fn(Route $route):bool=>$route->routeName===$name)){$this->loadGenerated();}
         foreach($this->routes as $route){if($route->routeName!==$name){continue;}
             $path=preg_replace_callback('/\{([A-Za-z_][A-Za-z0-9_]*)\}/',function(array $match)use($parameters,$route):string{
                 $value=$parameters[$match[1]] ?? throw new \InvalidArgumentException('Missing URL parameter: '.$match[1]);
@@ -157,6 +165,7 @@ final class Router
         $this->generatedLoaded=true;
         if(!is_file($this->app->basePath.'/config/scaffolds.json')){return;}
         $before=$this->routes;$prefixes=$this->resourceApiPrefixes;
+        $group=[$this->prefix,$this->groupMiddleware,$this->namePrefix];$this->prefix='';$this->groupMiddleware=[];$this->namePrefix='';
         try{
             $provider=\Corevia\Core\ApplicationFiles::manifest($this->app->basePath)['route_provider'];
             if($provider===null){return;}
@@ -165,7 +174,7 @@ final class Router
             $provider::register($this->app,$this);
         }catch(\Throwable $error){
             $this->routes=$before;$this->resourceApiPrefixes=$prefixes;$this->providerError=$error;throw $error;
-        }
+        }finally{[$this->prefix,$this->groupMiddleware,$this->namePrefix]=$group;}
     }
 
     public function routes(bool $detailed = false): array

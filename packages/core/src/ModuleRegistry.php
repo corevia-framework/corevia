@@ -134,7 +134,7 @@ final class ModuleRegistry
             return true;
         } catch (\Throwable $exception) {
             $this->health[$name] = ['status' => 'failed', 'errors' => [$exception->getMessage()]];
-            $this->logger->log('error', 'Module registration failed', ['module' => $name, 'exception' => $exception::class]);
+            $this->logger->log('error', 'Module registration failed', ['module' => $name, 'exception' => ExceptionIdentity::name($exception)]);
             return false;
         }
     }
@@ -155,6 +155,17 @@ final class ModuleRegistry
     public function health(): array
     {
         return $this->health;
+    }
+
+    /** Public health keeps availability metadata, never arbitrary module exception messages. */
+    public function publicHealth(): array
+    {
+        $health=$this->health;
+        foreach($health as &$item){
+            if(($item['errors']??[])!==[]){$item['errors']=['Module unavailable; inspect private operator diagnostics.'];}
+        }
+        unset($item);
+        return $health;
     }
 
     public function priority(string $id, int $priority): void
@@ -216,7 +227,7 @@ final class ModuleRegistry
                     $module->$phase($context);
                 } catch (\Throwable $exception) {
                     $this->health[$name] = ['status' => 'failed', 'phase' => $phase, 'errors' => ['Module ' . $phase . ' hook failed.']];
-                    $this->logger->log('error', 'Module lifecycle failed', ['module' => $name, 'phase' => $phase, 'exception' => $exception::class]);
+                    $this->logger->log('error', 'Module lifecycle failed', ['module' => $name, 'phase' => $phase, 'exception' => ExceptionIdentity::name($exception)]);
                     $affected = [$name => true];
                     do {
                         $previous = count($affected);
@@ -258,7 +269,7 @@ final class ModuleRegistry
             return null;
         } catch (\Throwable $exception) {
             $this->health[$name]['errors'][] = 'Module shutdown hook failed.';
-            $this->logger->log('error', 'Module shutdown failed', ['module' => $name, 'exception' => $exception::class]);
+            $this->logger->log('error', 'Module shutdown failed', ['module' => $name, 'exception' => ExceptionIdentity::name($exception)]);
             return new Error('MODULE_SHUTDOWN_FAILED', 'Module cleanup failed: ' . $name);
         }
     }
