@@ -46,6 +46,11 @@ def main():
     )
     parser.add_argument("--browser", action="store_true")
     parser.add_argument(
+        "--security-audit",
+        action="store_true",
+        help="Require current online advisory checks for Composer and all frontend/tool lockfiles",
+    )
+    parser.add_argument(
         "--auth-ui",
         action="store_true",
         help="Rebuild/verify assets and test all auth stacks, locales, themes and storage modes",
@@ -121,6 +126,20 @@ def main():
     checks = [
         ("source-format", ["node", "tools/format.mjs", "--check"], {}),
         ("formatter-regressions", ["node", "--test", "tests/v403/formatting.mjs"], {}),
+        ("advisory-gate-regressions", [sys.executable, "tests/v404/security-audit.py"], {}),
+        ("v404-concurrent-migrations", [sys.executable, "tests/v404/migrations.py"], {}),
+        ("v404-application", [sys.executable, "tests/v404/application.py"], {}),
+        (
+            "v404-static-analysis",
+            [
+                php,
+                "tools/static-analysis/vendor/bin/phpstan",
+                "analyse",
+                "--configuration=tools/static-analysis/phpstan.neon",
+                "--no-progress",
+            ],
+            {},
+        ),
         ("composer-validate", composer_command + ["validate", "--strict"], {}),
         ("php-lint", composer_command + ["lint"], {}),
         ("php-regression", composer_command + ["test"], {}),
@@ -169,6 +188,35 @@ def main():
             ("v402-upgrades", [sys.executable, "tests/v402/upgrades.py"], {}),
         ]
     )
+    if args.security_audit:
+        checks.append(
+            (
+                "python-dev-advisories",
+                [
+                    sys.executable,
+                    "-m",
+                    "pip_audit",
+                    "-r",
+                    "tools/requirements-format.txt",
+                    "-r",
+                    "tools/requirements-audit.txt",
+                    "--format=json",
+                    "--strict",
+                ],
+                {},
+            )
+        )
+        checks.append(
+            (
+                "security-advisories",
+                [
+                    sys.executable,
+                    "tools/security-audit.py",
+                    "--output=" + str(target / "security-audit"),
+                ],
+                {},
+            )
+        )
     if args.worker_endurance:
         checks.append(
             (
@@ -314,6 +362,7 @@ def main():
     }
     for name, command, overrides in checks:
         started = time.monotonic()
+        timeout_seconds = max(600, args.soak_seconds + 60) if name == "worker-endurance" else 600
         try:
             with (target / (name + ".log")).open("wb") as log:
                 completed = subprocess.run(
@@ -322,12 +371,14 @@ def main():
                     env={**env, **overrides},
                     stdout=log,
                     stderr=subprocess.STDOUT,
-                    timeout=max(600, args.soak_seconds + 60) if name == "worker-endurance" else 600,
+                    timeout=timeout_seconds,
                 )
             entry = {"name": name, "exit_code": completed.returncode}
         except (OSError, subprocess.TimeoutExpired) as error:
             entry = {"name": name, "exit_code": -1, "error_type": type(error).__name__}
         entry["seconds"] = round(time.monotonic() - started, 3)
+        entry["timeout_seconds"] = timeout_seconds
+        entry["environment_interruption_suspected"] = entry["seconds"] > timeout_seconds + 30
         report["checks"].append(entry)
         print(("PASS " if entry["exit_code"] == 0 else "FAIL ") + name, flush=True)
     report["source_unchanged"] = source() == baseline

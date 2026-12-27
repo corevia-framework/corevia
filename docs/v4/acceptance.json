@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "target": "4.0.3",
+  "target": "4.0.4",
   "reviews": {
     "scope_review": true,
     "security_boundary_review": true,
@@ -8,6 +8,12 @@
     "support_matrix": true
   },
   "required_checks": [
+    "advisory-gate-regressions",
+    "security-advisories",
+    "python-dev-advisories",
+    "v404-application",
+    "v404-concurrent-migrations",
+    "v404-static-analysis",
     "source-format",
     "formatter-regressions",
     "composer-validate",
@@ -117,7 +123,7 @@
     },
     "packagist": {
       "status": "deferred",
-      "reason": "The existing corevia-framework/corevia project is registered. Public resolution of v4.0.3 must be verified after the GitHub tag and registry refresh. GitHub publication does not certify registry propagation; manual Packagist and SDK registry publication remain separate.",
+      "reason": "The existing corevia-framework/corevia project is registered. Public resolution of v4.0.4 must be verified after the approved GitHub tag and registry refresh. GitHub publication does not certify registry propagation; Packagist publication remains subject to separate approval.",
       "guide": "docs/v4/optional-validation.md"
     },
     "collector_backend": {

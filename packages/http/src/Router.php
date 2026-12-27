@@ -695,11 +695,18 @@ final class Router
                 409
             );
         } catch (\Throwable $exception) {
-            $this->app->logger->log('error', 'HTTP request failed', [
-                'request_id' => $id,
-                'trace_id' => $trace,
-                'exception' => \Corevia\Core\ExceptionIdentity::name($exception)
-            ]);
+            try {
+                $this->app->logger->log('error', 'HTTP request failed', [
+                    'request_id' => $id,
+                    'trace_id' => $trace,
+                    'exception' => \Corevia\Core\ExceptionIdentity::name($exception)
+                ]);
+            } catch (\Throwable) {
+                try {
+                    error_log('Corevia HTTP diagnostics unavailable.');
+                } catch (\Throwable) {
+                }
+            }
             return $error('INTERNAL_ERROR', 500, $exception);
         }
     }

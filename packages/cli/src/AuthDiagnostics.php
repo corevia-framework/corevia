@@ -9,18 +9,21 @@ final class AuthDiagnostics
 {
     public static function inspect(string $base): array
     {
-        $settings = is_file($base . '/config/auth.php')
-            ? ConfigRepository::applicationFile($base, 'auth.php')
-            : [];
-        $installed =
-            $settings !== [] || isset(ApplicationFiles::manifest($base)['routes']['admin']);
+        $settings = [];
+        $installed = is_file($base . '/config/auth.php');
         $env = getenv('APP_URL');
         $explicit = is_string($env) && $env !== '';
-        $url = $settings['url'] ?? ($explicit ? $env : null);
+        $url = null;
         $messages = [];
         $ok = true;
         $origin = null;
+        $configurationRead = false;
         try {
+            $settings = $installed ? ConfigRepository::applicationFile($base, 'auth.php') : [];
+            $installed =
+                $settings !== [] || isset(ApplicationFiles::manifest($base)['routes']['admin']);
+            $configurationRead = true;
+            $url = $settings['url'] ?? ($explicit ? $env : null);
             if ($url !== null) {
                 if (!is_string($url)) {
                     throw new \InvalidArgumentException('Auth URL must be a string.');
@@ -50,9 +53,10 @@ final class AuthDiagnostics
             $proxies = [];
             // Only these validation helpers contribute messages; never print config values.
             $messages[] =
-                $error instanceof \InvalidArgumentException || $error instanceof \LogicException
+                $configurationRead &&
+                ($error instanceof \InvalidArgumentException || $error instanceof \LogicException)
                     ? $error->getMessage()
-                    : 'Cannot validate authentication configuration.';
+                    : 'Cannot validate authentication configuration. Inspect the private configuration file without printing credentials.';
         }
         if ($ok && !$explicit) {
             $messages[] =

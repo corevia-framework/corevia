@@ -23,7 +23,7 @@ use Webauthn\AttestationStatement\{
 use Webauthn\CeremonyStep\CeremonyStepManagerFactory;
 use Webauthn\Denormalizer\WebauthnSerializerFactory;
 
-/** Optional web-auth/webauthn-lib 5.3.13+ bridge; no subdomain, attestation or conditional-create bypass. */
+/** Optional web-auth/webauthn-lib 5.3.18+ bridge; no subdomain, attestation or conditional-create bypass. */
 final readonly class WebAuthnVerifier implements PasskeyVerifier
 {
     private object $serializer;
@@ -37,7 +37,7 @@ final readonly class WebAuthnVerifier implements PasskeyVerifier
             !class_exists(CredentialRecord::class)
         ) {
             throw new \LogicException(
-                'Install the optional patched web-auth/webauthn-lib ~5.3.13 dependency.'
+                'Install the optional patched web-auth/webauthn-lib ~5.3.18 dependency.'
             );
         }
         if (
@@ -48,10 +48,10 @@ final readonly class WebAuthnVerifier implements PasskeyVerifier
                 \Composer\InstalledVersions::getVersion('web-auth/webauthn-lib') ?? '',
                 $version
             ) ||
-            (int) $version[1] < 13
+            (int) $version[1] < 18
         ) {
             throw new \LogicException(
-                'This bridge supports validated WebAuthn 5.3.13+ within the 5.3 branch; validate other branches before use.'
+                'This bridge supports validated WebAuthn 5.3.18+ within the 5.3 branch; validate other branches before use.'
             );
         }
         $parts = parse_url($origin);

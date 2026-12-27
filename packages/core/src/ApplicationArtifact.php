@@ -13,8 +13,11 @@ final readonly class ApplicationArtifact
             'packages',
             'config',
             'routes',
+            'resources',
+            'public',
             'contracts',
             'autoload.php',
+            'corevia',
             'composer.json'
         ];
         if (is_dir($basePath . '/vendor/corevia-framework/runtime')) {

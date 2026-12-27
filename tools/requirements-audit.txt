@@ -1,0 +1,2 @@
+# Optional development/CI advisory auditor; never a Python SDK or PHP runtime dependency.
+pip-audit==2.10.1

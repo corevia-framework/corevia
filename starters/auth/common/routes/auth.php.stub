@@ -111,7 +111,8 @@ return static function (Router $router, Corevia $app): void {
         $passkeys = new \Corevia\Auth\Passkeys(
             $store,
             $auth,
-            new \Corevia\Auth\WebAuthnVerifier($auth->origin)
+            new \Corevia\Auth\WebAuthnVerifier($auth->origin),
+            logger: $app->logger
         );
         $app->container->set(\Corevia\Auth\Passkeys::class, $passkeys);
         $app->capabilities->define('auth.passkeys');

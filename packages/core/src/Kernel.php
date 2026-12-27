@@ -70,9 +70,7 @@ final class Kernel
             }
         } catch (\Throwable $exception) {
             $this->transition(LifecycleState::Failed);
-            $this->logger->log('error', 'Kernel boot failed', [
-                'exception' => ExceptionIdentity::name($exception)
-            ]);
+            $this->report('Kernel boot failed', $exception);
             throw $exception;
         }
     }
@@ -107,23 +105,30 @@ final class Kernel
                         'SHUTDOWN_HOOK_FAILED',
                         'Application shutdown hook failed.'
                     );
-                    $this->logger->log('error', 'Shutdown hook failed', [
-                        'exception' => ExceptionIdentity::name($exception)
-                    ]);
+                    $this->report('Shutdown hook failed', $exception);
                 }
             }
             try {
                 $errors = [...$errors, ...$cleanup()];
             } catch (\Throwable $exception) {
                 $errors[] = new Error('SHUTDOWN_FAILED', 'Application cleanup failed.');
-                $this->logger->log('error', 'Application cleanup failed', [
-                    'exception' => ExceptionIdentity::name($exception)
-                ]);
+                $this->report('Application cleanup failed', $exception);
             }
         } finally {
             $this->transition(LifecycleState::Shutdown);
         }
         return $errors;
+    }
+
+    private function report(string $message, \Throwable $exception): void
+    {
+        try {
+            $this->logger->log('error', $message, [
+                'exception' => ExceptionIdentity::name($exception)
+            ]);
+        } catch (\Throwable) {
+            // Boot failures and all cleanup hooks retain their original semantics if logging fails.
+        }
     }
 
     private function transition(LifecycleState $state): void

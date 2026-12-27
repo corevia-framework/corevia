@@ -13,7 +13,16 @@ $original = \Composer\InstalledVersions::getRawData();
 $checks = 0;
 try {
     foreach (
-        ['5.3.0.0', '5.3.12.0', '5.3.13.0-beta', '5.3.13.0-dev', '5.4.0.0', '6.0.0.0']
+        [
+            '5.3.0.0',
+            '5.3.12.0',
+            '5.3.13.0',
+            '5.3.17.0',
+            '5.3.18.0-beta',
+            '5.3.18.0-dev',
+            '5.4.0.0',
+            '6.0.0.0'
+        ]
         as $version
     ) {
         $data = $original;
@@ -26,7 +35,7 @@ try {
         try {
             new \Corevia\Auth\WebAuthnVerifier('https://example.test');
         } catch (LogicException $error) {
-            $denied = str_contains($error->getMessage(), '5.3.13');
+            $denied = str_contains($error->getMessage(), '5.3.18');
         }
         if (!$denied) {
             throw new RuntimeException(
@@ -36,7 +45,7 @@ try {
         $checks++;
     }
     $data = $original;
-    $data['versions']['web-auth/webauthn-lib']['version'] = '5.3.13.0';
+    $data['versions']['web-auth/webauthn-lib']['version'] = '5.3.18.0';
     \Composer\InstalledVersions::reload($data);
     new \Corevia\Auth\WebAuthnVerifier('https://example.test');
     $checks++;
@@ -69,7 +78,7 @@ try {
             'passed' => true,
             'checks' => $checks,
             'installed' => \Composer\InstalledVersions::getVersion('web-auth/webauthn-lib'),
-            'minimum_stable' => '5.3.13'
+            'minimum_stable' => '5.3.18'
         ],
         JSON_THROW_ON_ERROR
     ) . PHP_EOL;

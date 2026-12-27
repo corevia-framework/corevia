@@ -11,6 +11,7 @@
   "archive": {
     "exclude": [
       "/.github",
+      "/tools/static-analysis",
       "/.git",
       "/.codex",
       "/.agents",

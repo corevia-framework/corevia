@@ -22,9 +22,17 @@ final readonly class ApiBoundary implements Middleware
         } catch (\JsonException | \InvalidArgumentException) {
             $response = ApiResponse::error('INVALID_INPUT', 'Check the request data.', 422);
         } catch (\Throwable $error) {
-            $this->logger?->log('error', 'API handler failed', [
-                'exception' => \Corevia\Core\ExceptionIdentity::name($error)
-            ]);
+            try {
+                $this->logger?->log('error', 'API handler failed', [
+                    'exception' => \Corevia\Core\ExceptionIdentity::name($error)
+                ]);
+            } catch (\Throwable) {
+                // An unavailable diagnostic sink must not replace the original HTTP failure.
+                try {
+                    error_log('Corevia API diagnostics unavailable.');
+                } catch (\Throwable) {
+                }
+            }
             $response = ApiResponse::error(
                 'INTERNAL_ERROR',
                 'Request could not be completed.',

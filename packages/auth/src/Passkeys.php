@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Corevia\Auth;
 use Corevia\Core\CanonicalJson;
+use Corevia\Core\{ExceptionIdentity, Logger};
 use Corevia\Http\Request;
 
 /** Usernameless resident passkeys. Existing authenticator/MFA requirements remain in force. */
@@ -12,13 +13,26 @@ final readonly class Passkeys
         private PasskeyStore $store,
         private AuthService $auth,
         private PasskeyVerifier $verifier,
-        ?callable $clock = null
+        ?callable $clock = null,
+        private ?Logger $logger = null
     ) {
         $this->clock = \Closure::fromCallable($clock ?? time(...));
     }
     private function now(): int
     {
         return ($this->clock)();
+    }
+    private function diagnostic(string $ceremony, string $stage, \Throwable $error): void
+    {
+        try {
+            $this->logger?->log('warning', 'Passkey ceremony failed', [
+                'ceremony' => $ceremony,
+                'stage' => $stage,
+                'exception' => ExceptionIdentity::name($error)
+            ]);
+        } catch (\Throwable) {
+            // Diagnostics must never change authentication decisions or expose ceremony material.
+        }
     }
     private function key(AuthContext $context, string $kind): string
     {
@@ -105,33 +119,47 @@ final readonly class Passkeys
     }
     public function finishRegistration(Request $request, AuthContext $context): AuthContext
     {
-        $user = $this->owner($context);
-        $record = $this->take($context, 'register');
-        $input = $request->input();
-        if (
-            ($record['user_id'] ?? null) !== $user['id'] ||
-            ($record['version'] ?? null) !== ($user['auth_version'] ?? 0) ||
-            array_diff(array_keys($input), ['_token', 'credential']) ||
-            !is_array($input['credential'] ?? null)
-        ) {
-            throw new AuthFailure('PASSKEY_EXPIRED', 'Start the passkey ceremony again.', 401);
-        }
+        $stage = 'authority';
         try {
-            $source = $this->verifier->register($input['credential'], $record['options']);
-            $digest = hash('sha256', PasskeyRules::bytes($source['publicKeyCredentialId']));
-        } catch (\Throwable) {
-            throw new AuthFailure(
-                'PASSKEY_FAILED',
-                'Passkey verification failed. Start again.',
-                401
-            );
+            $user = $this->owner($context);
+            $stage = 'challenge';
+            $record = $this->take($context, 'register');
+            $stage = 'binding';
+            $input = $request->input();
+            if (
+                ($record['user_id'] ?? null) !== $user['id'] ||
+                ($record['version'] ?? null) !== ($user['auth_version'] ?? 0) ||
+                array_diff(array_keys($input), ['_token', 'credential']) ||
+                !is_array($input['credential'] ?? null)
+            ) {
+                throw new AuthFailure('PASSKEY_EXPIRED', 'Start the passkey ceremony again.', 401);
+            }
+            $stage = 'verification';
+            try {
+                $source = $this->verifier->register($input['credential'], $record['options']);
+                $digest = hash('sha256', PasskeyRules::bytes($source['publicKeyCredentialId']));
+            } catch (\Throwable $error) {
+                $this->diagnostic('registration', $stage, $error);
+                throw new AuthFailure(
+                    'PASSKEY_FAILED',
+                    'Passkey verification failed. Start again.',
+                    401
+                );
+            }
+            $stage = 'storage';
+            $user = $this->store->changePasskey($user['id'], $record['version'], $digest, [
+                'source' => $source,
+                'label' => $record['label'],
+                'created' => $this->now()
+            ]);
+            $stage = 'session';
+            return $this->auth->replaceSession($context, $user, true);
+        } catch (\Throwable $error) {
+            if ($stage !== 'verification') {
+                $this->diagnostic('registration', $stage, $error);
+            }
+            throw $error;
         }
-        $user = $this->store->changePasskey($user['id'], $record['version'], $digest, [
-            'source' => $source,
-            'label' => $record['label'],
-            'created' => $this->now()
-        ]);
-        return $this->auth->replaceSession($context, $user, true);
     }
     public function beginLogin(AuthContext $context): array
     {
@@ -198,7 +226,8 @@ final readonly class Passkeys
                 $updated,
                 hash('sha256', CanonicalJson::encode($record))
             );
-        } catch (\Throwable) {
+        } catch (\Throwable $error) {
+            $this->diagnostic('login', 'verification', $error);
             throw new AuthFailure(
                 'PASSKEY_FAILED',
                 'Passkey verification failed. Start again.',

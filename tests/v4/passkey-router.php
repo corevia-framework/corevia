@@ -37,8 +37,8 @@ if ($store instanceof SqlAuthStore) {
 }
 $origin = getenv('APP_URL');
 $auth = new AuthService($store, $origin);
-$passkeys = new Passkeys($store, $auth, new WebAuthnVerifier($origin));
 $app = Corevia::create($directory);
+$passkeys = new Passkeys($store, $auth, new WebAuthnVerifier($origin), logger: $app->logger);
 $router = new Router($app, [$origin]);
 $router->get(
     '/',

@@ -383,6 +383,14 @@ final class CommandCatalog
         if ($command === '--help' || $command === '-h') {
             $command = 'help';
         }
+        if ($command === '--version' || $command === '-V') {
+            if (count($argv) !== 2) {
+                throw new \InvalidArgumentException(
+                    'The global version flag does not accept arguments or options.'
+                );
+            }
+            return [['version'], []];
+        }
         $entries = self::entries($base);
         if (!isset($entries[$command])) {
             $suggestions = array_keys($entries);
@@ -497,6 +505,6 @@ final class CommandCatalog
         foreach ($entries as $command => $entry) {
             $text .= str_pad($command, 24) . $entry['description'] . "\n";
         }
-        return $text . "\nphp corevia help <command>\n";
+        return $text . "\nphp corevia help <command>\nphp corevia --version (or -V)\n";
     }
 }

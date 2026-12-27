@@ -53,6 +53,25 @@ final class ReleaseReadiness
     }
     public static function report(string $root): array
     {
+        // Do not accidentally inspect a parent repository containing a Composer-installed app.
+        if (!is_dir($root . '/.git') && !is_file($root . '/.git')) {
+            return [
+                'ready' => false,
+                'target' => \Corevia\Core\Version::VERSION,
+                'published' => false,
+                'applicability' => 'application_installation',
+                'checks' => ['source_checkout_present' => false],
+                'not_applicable_checks' => [
+                    'source_commit',
+                    'clean_tracked_worktree',
+                    'tag_consistency',
+                    'github_ci'
+                ],
+                'deferred_checks' => [],
+                'evidence_kind' =>
+                    'Framework release verification requires its own source Git checkout. This installed application needs application-specific acceptance; this result does not grant release approval.'
+            ];
+        }
         if (is_file($root . '/docs/v4/acceptance.json')) {
             return V4ReleaseReadiness::report($root);
         }

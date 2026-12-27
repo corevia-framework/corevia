@@ -29,10 +29,16 @@ final readonly class Console
     {
         $options = [];
         $authDiagnosis = null;
+        $doctorDiagnosis = null;
         try {
+            $frameworkVersion = in_array($argv[1] ?? '', ['--version', '-V'], true);
             [$arguments, $options] = CommandCatalog::parse($argv, $this->basePath);
             $command = array_shift($arguments);
             $argv = [$argv[0], $command, ...$arguments];
+            if ($frameworkVersion) {
+                echo 'Corevia ' . Version::VERSION . PHP_EOL;
+                return 0;
+            }
             if (
                 in_array(
                     $command,
@@ -1004,7 +1010,13 @@ final readonly class Console
                         'tests/v403/accounts.php',
                         'tests/v403/reliability.php',
                         'tests/v403/privacy.php',
-                        'tests/v403/admin-crud.php'
+                        'tests/v403/admin-crud.php',
+                        'tests/v404/logging.php',
+                        'tests/v404/doctor.php',
+                        'tests/v404/cli.php',
+                        'tests/v404/data.php',
+                        'tests/v404/process.php',
+                        'tests/v404/passkey-lifecycle.php'
                     ]
                     as $test
                 ) {
@@ -1017,12 +1029,7 @@ final readonly class Console
                         continue;
                     }
                     $found = true;
-                    passthru(
-                        escapeshellarg(PHP_BINARY) .
-                            ' ' .
-                            escapeshellarg($this->basePath . '/' . $test),
-                        $code
-                    );
+                    $code = $this->nativePhp([$this->basePath . '/' . $test]);
                     if ($code !== 0) {
                         $status = 1;
                     }
@@ -1122,16 +1129,13 @@ final readonly class Console
                 );
                 $listener = (str_contains($host, ':') ? '[' . $host . ']' : $host) . ':' . $port;
                 try {
-                    passthru(
-                        escapeshellarg(PHP_BINARY) .
-                            ' -S ' .
-                            escapeshellarg($listener) .
-                            ' -t ' .
-                            escapeshellarg($this->basePath . '/public') .
-                            ' ' .
-                            escapeshellarg($this->basePath . '/public/index.php'),
-                        $status
-                    );
+                    $status = $this->nativePhp([
+                        '-S',
+                        $listener,
+                        '-t',
+                        $this->basePath . '/public',
+                        $this->basePath . '/public/index.php'
+                    ]);
                 } finally {
                     putenv($previous === false ? 'APP_URL' : 'APP_URL=' . $previous);
                 }
@@ -1139,8 +1143,13 @@ final readonly class Console
             }
             if ($command === 'doctor') {
                 $authDiagnosis = AuthDiagnostics::inspect($this->basePath);
-                if (!$authDiagnosis['healthy']) {
-                    $this->print(['healthy' => false, 'authentication' => $authDiagnosis]);
+                $doctorDiagnosis = DoctorDiagnostics::inspect($this->basePath, $authDiagnosis);
+                if (!$authDiagnosis['healthy'] || !$doctorDiagnosis['healthy']) {
+                    $this->print([
+                        'healthy' => false,
+                        'authentication' => $authDiagnosis,
+                        'diagnostics' => $doctorDiagnosis
+                    ]);
                     return 1;
                 }
             }
@@ -1160,7 +1169,8 @@ final readonly class Console
                 $app,
                 $argv,
                 $options,
-                $authDiagnosis
+                $authDiagnosis,
+                $doctorDiagnosis
             ): int {
                 switch ($command) {
                     case 'routes':
@@ -1283,19 +1293,35 @@ final readonly class Console
                                 extension_loaded('json') &&
                                 is_writable($runtime['storage']);
                             foreach ($app->registry->health() as $health) {
-                                $ok = $ok && $health['status'] === 'healthy';
+                                $ok =
+                                    $ok &&
+                                    in_array($health['status'], ['healthy', 'disabled'], true);
                             }
                             $this->print([
                                 'profile' => $profile?->name ?? 'web',
                                 'features' => $profile?->features ?? ['http', 'views'],
                                 'healthy' => $ok,
                                 'authentication' => $authDiagnosis ?? null,
+                                'diagnostics' => $doctorDiagnosis,
                                 'run_store' => $app->config->get('runtime.run_store', 'json'),
-                                'modules' => $app->registry->health()
+                                'modules' => DoctorDiagnostics::moduleHealth(
+                                    $app->registry->health()
+                                )
                             ]);
                             return $ok ? 0 : 1;
                         }
                         $ok = true;
+                        foreach ($doctorDiagnosis['checks'] ?? [] as $diagnostic) {
+                            echo $diagnostic['status'] .
+                                ' ' .
+                                $diagnostic['id'] .
+                                ': ' .
+                                $diagnostic['message'] .
+                                PHP_EOL;
+                            if ($diagnostic['status'] !== 'PASS') {
+                                echo $diagnostic['remediation'] . PHP_EOL;
+                            }
+                        }
                         echo 'PHP version                  ' .
                             PHP_VERSION .
                             (PHP_VERSION_ID >= 80200 ? ' OK' : ' FAIL') .
@@ -1337,7 +1363,7 @@ final readonly class Console
                                 : 'local demo rule') .
                             PHP_EOL;
                         foreach ($app->registry->health() as $name => $health) {
-                            $ok = $ok && $health['status'] === 'healthy';
+                            $ok = $ok && in_array($health['status'], ['healthy', 'disabled'], true);
                             echo str_pad('Module ' . $name, 29) . $health['status'] . PHP_EOL;
                         }
                         return $ok ? 0 : 1;
@@ -1350,11 +1376,64 @@ final readonly class Console
                 ? $execute()
                 : $app->scope('cli', $execute);
         } catch (\Throwable $exception) {
+            if (($command ?? ($argv[1] ?? null)) === 'doctor') {
+                $this->print([
+                    'healthy' => false,
+                    'authentication' => $authDiagnosis,
+                    'diagnostics' => $doctorDiagnosis,
+                    'error' => [
+                        'code' => 'DIAGNOSIS_FAILED',
+                        'message' =>
+                            'Runtime diagnosis failed. Inspect private configuration, selected drivers and module setup without printing credentials.'
+                    ]
+                ]);
+                return 1;
+            }
             fwrite(STDERR, 'Corevia: ' . $exception->getMessage() . PHP_EOL);
             return 1;
         } finally {
             if (isset($app)) {
                 $app->shutdown();
+            }
+        }
+    }
+
+    private function nativePhp(array $arguments): int
+    {
+        if (!function_exists('proc_open')) {
+            throw new \RuntimeException(
+                'This development command requires proc_open. Deploy normal PHP pages through your web server when process execution is disabled.'
+            );
+        }
+        $process = proc_open(
+            [PHP_BINARY, ...$arguments],
+            [0 => STDIN, 1 => ['pipe', 'w'], 2 => STDERR],
+            $pipes,
+            $this->basePath,
+            null,
+            ['bypass_shell' => true]
+        );
+        if (!is_resource($process)) {
+            throw new \RuntimeException('Cannot start the PHP development process.');
+        }
+        try {
+            while (!feof($pipes[1])) {
+                $chunk = fread($pipes[1], 8192);
+                if ($chunk === false) {
+                    throw new \RuntimeException('Cannot read the PHP process output.');
+                }
+                echo $chunk;
+            }
+            fclose($pipes[1]);
+            $status = proc_close($process);
+            return $status < 0 ? 1 : $status;
+        } finally {
+            if (is_resource($pipes[1])) {
+                fclose($pipes[1]);
+            }
+            if (is_resource($process)) {
+                proc_terminate($process);
+                proc_close($process);
             }
         }
     }

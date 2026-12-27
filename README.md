@@ -1,6 +1,18 @@
 <p align="center"><img src="docs/brand/corevia-logo.png" width="180" alt="Corevia logo"></p>
 
-# Corevia 4.0.3
+# Corevia 4.0.4 — Security, Stability & Production Reliability
+
+V4.0.4 is a maintenance release for existing V4 applications, with diagnostic privacy,
+production HTTP, CLI, dependency and build-integrity improvements. Read the
+[release notes](docs/v4.0.4/RELEASE_NOTES.md), [upgrade guide](docs/v4.0.4/UPGRADE.md),
+[operator guide](docs/v4.0.4/README.md) and [server acceptance report](docs/v4.0.4/SERVER_TESTS.md).
+Release publication requires passing [GitHub Actions](https://github.com/corevia-framework/corevia/actions)
+on the exact release commit. Test reports distinguish executed checks from unavailable targets.
+
+This patch strengthens diagnostic privacy and failure handling, updates optional passkey
+security dependencies, adds production doctor severities, conventional `--version` support,
+explicit non-Git release-check applicability and a tested v4.0.3 upgrade baseline. Existing
+modules, SDKs, protocols, admin layouts and application-owned PHP remain supported.
 
 A modular PHP 8.2+ framework for web applications, APIs, durable workflows, multi-tenant services and optional Python/AI and mobile integrations. Start without a database, Node.js, Python, Redis or Docker; enable only the capabilities your application needs.
 
@@ -9,6 +21,25 @@ V4 adds application composition, staged upgrades, migrations and testing helpers
 **Supported release scope and test limits:** read the [V4 release notes](docs/v4/release.md), [20-workstream review](docs/v4/final-review.md), [upgrade guide](docs/v4/upgrade.md) and [unverified integrations and self-tests](docs/v4/optional-validation.md). Unavailable environments are explicitly deferred, not reported as passed. AI tool callbacks/processes require trusted code; they are not an OS sandbox.
 
 The PHP core has no third-party runtime dependencies. CVP/1 and CVP/2 remain supported. V3 API compatibility and saved-state upgrade fixtures are retained; older tags remain available.
+
+## What's new in v4.0.4
+
+| Area | Included in 4.0.4 |
+| --- | --- |
+| Production HTTP | Fix false HTTP 413 responses for body-less Nginx/PHP-FPM requests; retain malformed-length rejection and bounded input reads. |
+| Diagnostic privacy | Redact cookies, sessions, recovery codes, credentials, keys and structured payloads; bound recursive contexts and message size. |
+| Failure handling | Preserve HTTP/API responses, module activation/cleanup and original failures when logging is unavailable. |
+| Doctor | Add runtime/storage/driver/key severities and remediation, keep arbitrary configuration exceptions private and correctly handle disabled modules. |
+| CLI | Add `--version`/`-V` without shadowing custom commands; fix Windows PHP child paths containing spaces, `!` and `%`. |
+| Signed builds | Cover resources/views, public entry/assets and the CLI entry point by default; rebuild reviewed artifacts with retained keys. |
+| Optional passkeys | Patch the optional verifier dependency lock and add private ceremony diagnostics; the historical intermittent enrollment 401 remains unresolved. |
+| Data and upgrades | Extend typed CRUD, constraint/rollback/CAS, concurrent migration and v4.0.0–v4.0.3 customized-application upgrade acceptance. |
+| Verification | Add focused static analysis, fail-closed advisory checks and Windows/MariaDB CI coverage; execute real Linux, SQL/NoSQL and isolated HTTPS tests. |
+
+No framework schema migration or mandatory third-party runtime package is added. Existing
+modules, admin themes, MVC/CRUD generators, APIs, SDK contracts and CVP protocols are retained.
+Passkey-dependent deployments need their own authenticator acceptance; see the
+[known-issue assessment](docs/v4.0.4/RELEASE_NOTES.md#known-issue-and-release-scope).
 
 ## What's new in v4.0.3
 
@@ -139,12 +170,12 @@ php corevia serve
 Composer infers versions from Git tags. The command above selects the latest compatible
 stable version available in Packagist; registry updates can lag behind a new GitHub tag.
 No custom repository is needed for public releases. To request this exact patch after
-its registry metadata is available, use `composer create-project corevia-framework/corevia myapp "4.0.3"`.
+its registry metadata is available, use `composer create-project corevia-framework/corevia myapp "4.0.4"`.
 
-For tagged source, download the [V4.0.3 source ZIP](https://github.com/corevia-framework/corevia/archive/refs/tags/v4.0.3.zip), extract it, and open a terminal in the extracted project directory. Or clone the release:
+For tagged source, download the [V4.0.4 source ZIP](https://github.com/corevia-framework/corevia/archive/refs/tags/v4.0.4.zip), extract it, and open a terminal in the extracted project directory. Or clone the release:
 
 ```sh
-git clone --branch v4.0.3 https://github.com/corevia-framework/corevia.git myapp
+git clone --branch v4.0.4 https://github.com/corevia-framework/corevia.git myapp
 cd myapp
 composer install
 php corevia serve
@@ -373,4 +404,4 @@ Generators refuse existing files and require PascalCase names. Generated actions
 
 MIT licensed. Contributions should preserve package boundaries, restrictive defaults and cross-language tests.
 
-Read the historical [V3 foundation guide](docs/v3/foundations.md), [architecture checks](docs/v3/architecture.md), [production acceptance](docs/v3/production-readiness.md) and [progress record](docs/v3/progress.md). The current PHP framework candidate is 4.0.3; unchanged JS, Python and Dart SDK metadata remains 4.0.0. Protocol versions remain CVP/1 and CVP/2. Package-registry publication is separate from GitHub source publication.
+Read the historical [V3 foundation guide](docs/v3/foundations.md), [architecture checks](docs/v3/architecture.md), [production acceptance](docs/v3/production-readiness.md) and [progress record](docs/v3/progress.md). The PHP framework release is 4.0.4; unchanged JS, Python and Dart SDK metadata remains 4.0.0. Protocol versions remain CVP/1 and CVP/2. Package-registry publication is separate from GitHub source publication.

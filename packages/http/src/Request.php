@@ -18,6 +18,10 @@ final readonly class Request
     public static function fromGlobals(int $maxBytes = 65536): self
     {
         $length = $_SERVER['CONTENT_LENGTH'] ?? '0';
+        // FastCGI represents an absent HTTP body length as an empty parameter.
+        if ($length === '') {
+            $length = '0';
+        }
         if (preg_match('/^[0-9]+$/D', (string) $length) !== 1 || (int) $length > $maxBytes) {
             throw new \LengthException('PAYLOAD_TOO_LARGE');
         }

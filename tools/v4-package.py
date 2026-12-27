@@ -186,7 +186,7 @@ def assemble():
     )
     compatibility = json.loads(runtime["v3-compatibility.json"])
     compatibility["source_baselines"] = {}
-    for version in ["4.0.0", "4.0.1", "4.0.2"]:
+    for version in ["4.0.0", "4.0.1", "4.0.2", "4.0.3"]:
         commit = subprocess.check_output(
             GIT + ["rev-parse", "refs/tags/v" + version + "^{}"], cwd=ROOT, text=True
         ).strip()

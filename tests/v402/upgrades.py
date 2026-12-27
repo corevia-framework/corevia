@@ -23,7 +23,7 @@ def digest(root):
     }
 
 
-for version in ["4.0.0", "4.0.1", "4.0.2"]:
+for version in ["4.0.0", "4.0.1", "4.0.2", "4.0.3"]:
     legacy = base / ("legacy-" + version)
     archive = base / ("legacy-" + version + ".zip")
     run(
@@ -67,7 +67,7 @@ for version in ["4.0.0", "4.0.1", "4.0.2"]:
         encoding="utf-8",
     )
     run([php, "corevia", "migration:up", "--connection=sqlite"], legacy)
-    if version == "4.0.2":
+    if version in ["4.0.2", "4.0.3"]:
         private = legacy / "storage/admin-private.json"
         private.write_text(
             json.dumps(
@@ -121,7 +121,7 @@ for version in ["4.0.0", "4.0.1", "4.0.2"]:
     )
     assert receipt["staged"] and receipt["legacy_version"] == version
     assert digest(legacy) == original
-    if version == "4.0.2":
+    if version in ["4.0.2", "4.0.3"]:
         for name in [
             "config/scaffolds.json",
             "storage/admin-installation.json",
@@ -191,7 +191,11 @@ for version in ["4.0.0", "4.0.1", "4.0.2"]:
 
 print(
     json.dumps(
-        {"passed": True, "historical_versions": ["4.0.0", "4.0.1", "4.0.2"], "artifacts": str(base)}
+        {
+            "passed": True,
+            "historical_versions": ["4.0.0", "4.0.1", "4.0.2", "4.0.3"],
+            "artifacts": str(base),
+        }
     )
 )
 

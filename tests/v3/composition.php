@@ -131,18 +131,20 @@ try {
     $graphs = [];
     foreach (['one.php', 'two.php'] as $name) {
         file_put_contents($root . '/' . $name, $fixture);
-        $output = [];
-        exec(
-            escapeshellarg(PHP_BINARY) .
-                ' -n ' .
-                escapeshellarg($root . '/' . $name) .
-                ' ' .
-                escapeshellarg(dirname(__DIR__, 2) . '/autoload.php'),
-            $output,
-            $status
+        $child = proc_open(
+            [PHP_BINARY, '-n', $root . '/' . $name, dirname(__DIR__, 2) . '/autoload.php'],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
         );
+        check(is_resource($child));
+        fclose($pipes[0]);
+        $output = stream_get_contents($pipes[1]);
+        stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $status = proc_close($child);
         check($status === 0);
-        $graphs[] = implode("\n", $output);
+        $graphs[] = trim($output);
     }
     check($graphs[0] === $graphs[1]);
     $a->shutdown();

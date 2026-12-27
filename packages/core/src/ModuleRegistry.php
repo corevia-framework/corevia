@@ -20,6 +20,14 @@ final class ModuleRegistry
     private ?CompositionPlan $plan = null;
 
     public function __construct(private readonly Logger $logger) {}
+    private function logFailure(string $message, array $context): void
+    {
+        try {
+            $this->logger->log('error', $message, $context);
+        } catch (\Throwable) {
+            // Health/errors retain the module failure; diagnostics must not skip independent cleanup.
+        }
+    }
 
     public function add(Module $module, bool $enabled = true): void
     {
@@ -185,7 +193,7 @@ final class ModuleRegistry
             return true;
         } catch (\Throwable $exception) {
             $this->health[$name] = ['status' => 'failed', 'errors' => [$exception->getMessage()]];
-            $this->logger->log('error', 'Module registration failed', [
+            $this->logFailure('Module registration failed', [
                 'module' => $name,
                 'exception' => ExceptionIdentity::name($exception)
             ]);
@@ -306,7 +314,7 @@ final class ModuleRegistry
                         'phase' => $phase,
                         'errors' => ['Module ' . $phase . ' hook failed.']
                     ];
-                    $this->logger->log('error', 'Module lifecycle failed', [
+                    $this->logFailure('Module lifecycle failed', [
                         'module' => $name,
                         'phase' => $phase,
                         'exception' => ExceptionIdentity::name($exception)
@@ -362,7 +370,7 @@ final class ModuleRegistry
             return null;
         } catch (\Throwable $exception) {
             $this->health[$name]['errors'][] = 'Module shutdown hook failed.';
-            $this->logger->log('error', 'Module shutdown failed', [
+            $this->logFailure('Module shutdown failed', [
                 'module' => $name,
                 'exception' => ExceptionIdentity::name($exception)
             ]);

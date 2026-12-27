@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.0.4 - 27 December 2026
+
+- Accept the empty FastCGI CONTENT_LENGTH parameter used by Nginx/PHP-FPM for body-less requests instead of incorrectly returning HTTP 413. Continue rejecting malformed nonempty lengths and enforcing the actual streamed-body size limit; add extension-free GET/HEAD/POST regressions.
+- Expand default signed application sources to include resources, public entry/assets and the CLI entry point; reject generated-module/view/entry-file drift without regenerating a trusted manifest. Existing signed deployments must review source and rebuild their artifact with the retained private key.
+- Add read-only doctor severities/remediation for runtime, origin, private storage, selected drivers, encryption prerequisites and production debug settings. Preserve existing JSON fields and treat intentionally disabled optional modules as healthy when their dependency graph is valid.
+- Keep auth-configuration load exceptions inside the diagnostic boundary and return a redacted failing JSON result instead of printing arbitrary exception messages or credentials. Redact module error messages without changing their array/count/status shape and classify unexpected doctor bootstrap failures safely.
+- Add global `--version`/`-V` flags without reserving or shadowing an application-owned `version` command. Make non-Git release checks explicitly inapplicable to framework Git/CI evidence while retaining `ready=false`.
+- Launch PHP development server/tests with argument arrays instead of shell interpolation, preserving Windows paths containing spaces, exclamation marks and percent signs. Stream child output and retain exit failures; improve owned test-process cleanup and extension-free regression coverage.
+- Add an immutable v4.0.3 source upgrade baseline and customized-admin/data/flow/migration preservation tests. Add typed CRUD, exact decimal/JSON roundtrips, constraint/rollback/opt-in CAS and actual concurrent SQLite migration acceptance.
+- Add focused, development-only PHPStan analysis and prepared Windows PHP 8.2/8.3/8.4 and MariaDB CI checks. Document configuration precedence, hosting/subdirectory limits, concurrency policies and upgrade/build regeneration requirements; real services and hosted CI remain separate acceptance.
+- Harden structured log context redaction for sessions, cookies, recovery/verification codes, credentials, signing keys and request payloads. Bound nested/referenced contexts and message size, keep objects/open or closed resources opaque, and tolerate invalid UTF-8 without invoking application serializers.
+- Preserve generic HTTP/API error responses when diagnostic sinks fail. Preserve original kernel boot failures, independent module activation, remaining module/shutdown cleanup and event-listener failure collection when logging is unavailable.
+- Add optional redacted passkey ceremony-stage diagnostics and deterministic JSON/SQLite lifecycle coverage for expiry, overlapping starts, one-use challenges, session rotation, removal and diagnostic privacy. The historical intermittent browser enrollment 401 remains under investigation; no root-cause fix is claimed.
+- Raise the optional WebAuthn security floor to stable 5.3.18 and patch the isolated acceptance lock to WebAuthn 5.3.20, CBOR 3.4.3, PKI 1.6.5 and Symfony Serializer 7.4.27. Keep PHP 8.2 support and add no mandatory runtime packages.
+- Add a fail-closed advisory audit runner for seven dependency locks (including the isolated new development analyzer), regression tests and a CI security job. Empty root dependency locks are explicitly not applicable; failed or unavailable registry checks do not count as clean audits.
+- Audit the Python formatter and advisory-tool requirements with a pinned development-only pip-audit check; keep the Python SDK dependency-free and registry failures release-blocking.
+
 ## 4.0.3 - 7 December 2026
 
 - Resolve Dart package metadata before format checks so fresh checkouts and CI use the declared SDK language version consistently; document the prerequisite without changing Dart runtime code or the supported SDK constraint.

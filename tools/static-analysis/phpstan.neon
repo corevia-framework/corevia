@@ -1,0 +1,15 @@
+parameters:
+    level: 5
+    tmpDir: ../../storage/phpstan-cache
+    bootstrapFiles:
+        - ../../autoload.php
+    paths:
+        - ../../packages/core/src/JsonLogger.php
+        - ../../packages/core/src/Kernel.php
+        - ../../packages/core/src/LocalEventBus.php
+        - ../../packages/auth/src/Passkeys.php
+        - ../../packages/http/src/ApiBoundary.php
+        - ../../packages/cli/src/DoctorDiagnostics.php
+        - ../../packages/cli/src/AuthDiagnostics.php
+    scanDirectories:
+        - ../../packages
